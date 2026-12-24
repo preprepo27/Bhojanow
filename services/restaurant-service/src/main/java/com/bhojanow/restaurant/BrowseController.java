@@ -6,6 +6,9 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +40,39 @@ public class BrowseController {
     return catalog.cachedMenu(id).filter(m -> m.restaurant().approved()).orElseThrow(BrowseController::notFound);
   }
 
+  @GetMapping("/api/restaurants/{id}/reviews")
+  public List<Catalog.Review> reviews(@PathVariable UUID id) {
+    return catalog.reviews(id);
+  }
+
+  @GetMapping("/api/restaurants/dishes")
+  public List<Catalog.Dish> dishes() {
+    return catalog.dishesToTry();
+  }
+
+  @GetMapping("/api/restaurants/favourites")
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public List<UUID> favourites(@AuthenticationPrincipal Jwt user) {
+    return jdbc.sql("SELECT restaurant_id FROM favourites WHERE user_id = :user")
+        .param("user", UUID.fromString(user.getSubject())).query(UUID.class).list();
+  }
+
+  @PostMapping("/api/restaurants/{id}/favourite")
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public void addFavourite(@AuthenticationPrincipal Jwt user, @PathVariable UUID id) {
+    jdbc.sql("""
+            INSERT INTO favourites (user_id, restaurant_id) SELECT :user, id FROM restaurants WHERE id = :id AND approved
+            ON CONFLICT DO NOTHING""")
+        .param("user", UUID.fromString(user.getSubject())).param("id", id).update();
+  }
+
+  @DeleteMapping("/api/restaurants/{id}/favourite")
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public void removeFavourite(@AuthenticationPrincipal Jwt user, @PathVariable UUID id) {
+    jdbc.sql("DELETE FROM favourites WHERE user_id = :user AND restaurant_id = :id")
+        .param("user", UUID.fromString(user.getSubject())).param("id", id).update();
+  }
+
   @GetMapping("/internal/restaurants/{id}")
   public Catalog.Menu current(@PathVariable UUID id) {
     return catalog.menu(id).filter(m -> m.restaurant().approved()).orElseThrow(BrowseController::notFound);
@@ -45,7 +81,7 @@ public class BrowseController {
   @GetMapping("/api/restaurants/admin/all")
   @PreAuthorize("hasRole('ADMIN')")
   public List<Catalog.Restaurant> all() {
-    return jdbc.sql("SELECT id, name, cuisine, area, open, approved FROM restaurants ORDER BY approved, name LIMIT 200")
+    return jdbc.sql(Catalog.RESTAURANTS + "ORDER BY approved, name LIMIT 200")
         .query(Catalog.Restaurant.class).list();
   }
 

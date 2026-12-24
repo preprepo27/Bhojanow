@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Cart } from '../core/cart';
@@ -29,7 +30,7 @@ const SENTENCE: Record<OrderStatus, string> = {
 
 @Component({
   selector: 'app-order',
-  imports: [DatePipe, RupeesPipe],
+  imports: [DatePipe, FormsModule, RupeesPipe],
   template: `
     @if (detail(); as d) {
       <section class="hero small"><div class="wrap">
@@ -48,13 +49,33 @@ const SENTENCE: Record<OrderStatus, string> = {
             </p>
           </div>
         } @else {
-          <p class="now">{{ sentence[d.order.status] }}</p>
-          <div class="road" aria-hidden="true"><i [style.width.%]="progress() + 8"></i><img src="rider.svg" alt="" [style.left.%]="progress()"></div>
+          <p class="now">{{ sentence[d.order.status] }}
+            @if (d.order.status !== 'DELIVERED') { <small>Expected by about {{ arrival() | date: 'h:mm a' }}</small> }</p>
+          <div class="road" aria-hidden="true"><i [style.width.%]="progress() + (d.order.status === 'DELIVERED' ? 16.6 : 8)"></i><img src="rider.svg" alt="" [style.left.%]="progress()"></div>
           <ol class="track">
             @for (s of steps(); track s.status) {
               <li [class.done]="s.at"><b>{{ s.label }}</b><small>{{ s.at | date: 'h:mm a' }}</small></li>
             }
           </ol>
+        }
+        @if (d.order.status === 'DELIVERED') {
+          @if (d.order.stars) { <p class="notice">You rated this order {{ d.order.stars }} ★. Thank you!</p> }
+          @else {
+            <form class="card rate" ngNativeValidate (ngSubmit)="rate()">
+              <h2>How was your food?</h2>
+              <div class="star-row" role="radiogroup" aria-label="Your rating">
+                @for (n of [1, 2, 3, 4, 5]; track n) {
+                  <button type="button" role="radio" [class.on]="n <= stars()" [attr.aria-checked]="n === stars()"
+                    [attr.aria-label]="n + (n === 1 ? ' star' : ' stars')" (click)="stars.set(n)">★</button>
+                }
+              </div>
+              @if (stars()) {
+                <label>Tell others about it (optional)<input name="comment" maxlength="500" [(ngModel)]="comment"></label>
+                <button class="primary" [disabled]="busy()">Send rating</button>
+                <small>Your first name appears with your review.</small>
+              }
+            </form>
+          }
         }
         <div class="columns">
           <ul class="menu">
@@ -65,6 +86,7 @@ const SENTENCE: Record<OrderStatus, string> = {
           <div class="card">
             <dl>
               <div><dt>Food</dt><dd>{{ d.order.itemsPaise | rupees }}</dd></div>
+              @if (d.order.discountPaise) { <div class="saving"><dt>{{ d.order.offerCode }}</dt><dd>− {{ d.order.discountPaise | rupees }}</dd></div> }
               <div><dt>Delivery</dt><dd>{{ d.order.deliveryFeePaise | rupees }}</dd></div>
               <div class="sum"><dt>Total</dt><dd>{{ d.order.totalPaise | rupees }}</dd></div>
             </dl>
@@ -95,6 +117,12 @@ export class OrderPage implements OnInit {
   protected readonly sentence = SENTENCE;
   protected readonly sure = signal(false);
   protected readonly busy = signal(false);
+  protected readonly stars = signal(0);
+  protected readonly comment = signal('');
+  protected readonly arrival = computed(() => {
+    const order = this.detail()?.order;
+    return order ? Date.parse(order.createdAt) + order.etaMinutes * 60_000 : null;
+  });
   protected readonly progress = computed(() =>
     Math.max(0, STEPS.findIndex((s) => s.status === this.detail()?.order.status)) * (100 / STEPS.length));
   protected readonly text = STATUS_TEXT;
@@ -124,6 +152,18 @@ export class OrderPage implements OnInit {
       this.error.set(problem(e));
     }
     await this.load();
+  }
+
+  protected async rate() {
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.api.post('/orders/' + this.id() + '/rating', { stars: this.stars(), comment: this.comment() });
+    } catch (e) {
+      this.error.set(problem(e));
+    }
+    await this.load();
+    this.busy.set(false);
   }
 
   /** Uses today's menu and prices, because the old ones may have changed. */

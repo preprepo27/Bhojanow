@@ -6,7 +6,7 @@ const PICTURES: [RegExp, string][] = [
   [/biryani|pulao|rice/i, 'biryani'],
   [/prawn|royyala|fish/i, 'prawns'],
   [/mutton|lamb|keema/i, 'mutton'],
-  [/tandoori|kebab|tikka|fry|65/i, 'chicken'],
+  [/^chicken$|tandoori|kebab|tikka|fry|65/i, 'chicken'],
   [/naan|roti|kulcha|paratha/i, 'naan'],
   [/masala|makhani|dal|curry|paneer|chicken/i, 'curry'],
   [/south indian|tiffin/i, 'dosa'],

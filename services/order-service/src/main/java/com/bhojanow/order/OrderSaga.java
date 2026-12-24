@@ -29,14 +29,18 @@ public class OrderSaga implements MessageHandler {
   record Row(UUID id, UUID customerId, UUID restaurantId, String restaurantName, OrderStatus status,
       long itemsPaise, long deliveryFeePaise, String address) {}
 
+  record Dish(UUID itemId, int quantity) {}
+
   private final JdbcClient jdbc;
   private final Outbox outbox;
+  private final Offers offers;
   private final long timeoutSeconds;
 
-  public OrderSaga(JdbcClient jdbc, Outbox outbox,
+  public OrderSaga(JdbcClient jdbc, Outbox outbox, Offers offers,
       @Value("${bhojanow.answer-timeout-seconds}") long timeoutSeconds) {
     this.jdbc = jdbc;
     this.outbox = outbox;
+    this.offers = offers;
     this.timeoutSeconds = timeoutSeconds;
   }
 
@@ -53,7 +57,7 @@ public class OrderSaga implements MessageHandler {
         } else {
           move(order, PAID);
           outbox.add("restaurant.confirm", order.id(), Map.of(
-              "restaurantId", order.restaurantId(), "items", itemsText(order.id()), "itemsPaise", order.itemsPaise()));
+              "restaurantId", order.restaurantId(), "items", itemsText(order.id()), "itemsPaise", order.itemsPaise(), "lines", lines(order.id())));
         }
       }
       case "payment.failed" -> {
@@ -134,6 +138,7 @@ public class OrderSaga implements MessageHandler {
     jdbc.sql("UPDATE orders SET cancel_reason = :reason, needs_attention = false WHERE id = :id")
         .param("reason", reason).param("id", order.id()).update();
     move(order, CANCELLED);
+    offers.giveBack(order.id());
     if (order.status().refundable()) {
       refund(order);
       outbox.add("restaurant.cancel", order.id(), Map.of());
@@ -179,6 +184,11 @@ public class OrderSaga implements MessageHandler {
             SELECT id, customer_id, restaurant_id, restaurant_name, status, items_paise, delivery_fee_paise, address
             FROM orders WHERE id = :id FOR UPDATE""")
         .param("id", id).query(Row.class).optional().orElse(null);
+  }
+
+  private List<Dish> lines(UUID orderId) {
+    return jdbc.sql("SELECT item_id, quantity FROM order_items WHERE order_id = :id AND item_id IS NOT NULL ORDER BY line")
+        .param("id", orderId).query(Dish.class).list();
   }
 
   private String itemsText(UUID orderId) {

@@ -27,7 +27,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
               @for (i of m.items; track i.id) {
                 <li [class.closed]="!i.available">
                   <img [src]="picture(i.name)" alt="" width="64" height="64">
-                  <div><h2><span class="diet" [class.veg]="i.veg" role="img" [attr.aria-label]="i.veg ? 'Vegetarian' : 'Non-vegetarian'"></span>{{ i.name }}</h2><p>{{ i.description }}</p></div>
+                  <div><h2><span class="diet" [class.veg]="i.veg" role="img" [attr.aria-label]="i.veg ? 'Vegetarian' : 'Non-vegetarian'"></span>{{ i.name }}</h2><p>{{ i.category }}, {{ i.sold }} sold</p></div>
                   <strong>{{ i.pricePaise | rupees }}</strong>
                   <span class="actions">
                     <button (click)="toggle(i)">{{ i.available ? 'Mark sold out' : 'Back in stock' }}</button>
@@ -45,17 +45,19 @@ import { RupeesPipe } from '../core/rupees.pipe';
               <h2>{{ editing() ? 'Edit dish' : 'Add a dish' }}</h2>
               <label>Name <input name="name" required maxlength="80" [(ngModel)]="name"></label>
               <label>Description <input name="description" maxlength="300" [(ngModel)]="description"></label>
+              <label>Section <input name="category" required maxlength="40" placeholder="Dosas" [(ngModel)]="category"></label>
               <label>Price in rupees <input name="price" type="number" required min="1" max="10000" step="0.5" [(ngModel)]="rupees"></label>
               <label class="check"><input name="veg" type="checkbox" [(ngModel)]="veg"> Vegetarian</label>
               <button class="primary">{{ editing() ? 'Save dish' : 'Add dish' }}</button>
               @if (editing()) { <button type="button" (click)="reset()">Cancel</button> }
             </form>
           }
-          <form class="card" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area() })">
+          <form class="card" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area(), prepMinutes: prep() })">
             <h2>Restaurant details</h2>
             <label>Name <input name="place" required maxlength="80" [(ngModel)]="place"></label>
             <label>Cuisine <input name="cuisine" required maxlength="60" [(ngModel)]="cuisine"></label>
             <label>Area <input name="area" required maxlength="80" [(ngModel)]="area"></label>
+            <label>Usual cooking time in minutes <input name="prep" type="number" required min="5" max="90" [(ngModel)]="prep"></label>
             <button [class.primary]="!menu()">Save details</button>
           </form>
         </div>
@@ -77,6 +79,8 @@ export class MenuEditor {
   protected readonly place = signal('');
   protected readonly cuisine = signal('');
   protected readonly area = signal('');
+  protected readonly prep = signal(20);
+  protected readonly category = signal('');
 
   constructor() {
     void this.load();
@@ -89,6 +93,7 @@ export class MenuEditor {
       this.place.set(menu.restaurant.name);
       this.cuisine.set(menu.restaurant.cuisine);
       this.area.set(menu.restaurant.area);
+      this.prep.set(menu.restaurant.prepMinutes);
     } catch (e) {
       // 404 only means the owner hasn't set up a restaurant yet.
       if (!(e instanceof HttpErrorResponse && e.status === 404)) this.error.set(problem(e));
@@ -109,21 +114,22 @@ export class MenuEditor {
   protected async saveItem() {
     const item = this.editing();
     const body = {
-      name: this.name(), description: this.description(), veg: this.veg(),
+      name: this.name(), description: this.description(), category: this.category(), veg: this.veg(),
       pricePaise: Math.round((this.rupees() ?? 0) * 100), available: item?.available ?? true,
     };
     if (await this.save(item ? 'put' : 'post', item ? '/menu/' + item.id : '/menu', body)) this.reset();
   }
 
   protected toggle(item: MenuItem) {
-    const { id, ...body } = item;
-    void this.save('put', '/menu/' + id, { ...body, available: !item.available });
+    const { name, description, category, pricePaise, veg } = item;
+    void this.save('put', '/menu/' + item.id, { name, description, category, pricePaise, veg, available: !item.available });
   }
 
   protected edit(item: MenuItem) {
     this.editing.set(item);
     this.name.set(item.name);
     this.description.set(item.description);
+    this.category.set(item.category);
     this.rupees.set(item.pricePaise / 100);
     this.veg.set(item.veg);
   }
