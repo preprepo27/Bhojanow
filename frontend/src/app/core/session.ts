@@ -57,8 +57,8 @@ export class Session {
   }
 
   /** Each refresh replaces the cookie, so two tabs must not refresh at the same moment. */
-  private takeTurns(task: () => Promise<boolean>): Promise<boolean> {
-    return navigator.locks ? navigator.locks.request('bhojanow.refresh', task) : task();
+  private async takeTurns(task: () => Promise<boolean>): Promise<boolean> {
+    return navigator.locks ? await navigator.locks.request('bhojanow.refresh', task) : await task();
   }
 
   private async askAgain(): Promise<boolean> {
