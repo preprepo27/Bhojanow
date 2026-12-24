@@ -51,7 +51,7 @@ const SENTENCE: Record<OrderStatus, string> = {
         } @else {
           <p class="now">{{ sentence[d.order.status] }}
             @if (d.order.status !== 'DELIVERED') { <small>Expected by about {{ arrival() | date: 'h:mm a' }}</small> }</p>
-          <div class="road" aria-hidden="true"><i [style.width.%]="progress() + (d.order.status === 'DELIVERED' ? 17 : 8)"></i><img src="rider.svg" alt="" [style.left.%]="progress()"></div>
+          <div class="road" aria-hidden="true"><i [style.width.%]="progress() + (d.order.status === 'DELIVERED' ? 16.6 : 8)"></i><img src="rider.svg" alt="" [style.left.%]="progress()"></div>
           <ol class="track">
             @for (s of steps(); track s.status) {
               <li [class.done]="s.at"><b>{{ s.label }}</b><small>{{ s.at | date: 'h:mm a' }}</small></li>
