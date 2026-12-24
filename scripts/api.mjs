@@ -17,7 +17,12 @@ export async function call(method, path, { token, body, raw = false, headers = {
 }
 
 export async function ok(method, path, options) {
-  const result = await call(method, path, options);
+  let result = await call(method, path, options);
+  // The gateway limits how fast one visitor may call. Slow down and carry on.
+  for (let wait = 1; result.status === 429 && wait <= 4; wait++) {
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    result = await call(method, path, options);
+  }
   if (result.status >= 300) {
     throw new Error(`${method} ${path} answered ${result.status}: ${JSON.stringify(result.data)}`);
   }

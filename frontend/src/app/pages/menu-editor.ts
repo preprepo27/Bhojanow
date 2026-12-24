@@ -1,14 +1,16 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, problem } from '../core/api';
+import { MapView, Pin } from '../core/map';
 import { Menu, MenuItem } from '../core/models';
 import { photo } from '../core/photo';
+import { Point, position } from '../core/place';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
   selector: 'app-menu-editor',
-  imports: [FormsModule, RupeesPipe],
+  imports: [FormsModule, MapView, RupeesPipe],
   template: `
     <section class="wrap page">
       <h1>{{ menu()?.restaurant?.name ?? 'Set up your restaurant' }}</h1>
@@ -54,12 +56,14 @@ import { RupeesPipe } from '../core/rupees.pipe';
               @if (editing()) { <button type="button" (click)="reset()">Cancel</button> }
             </form>
           }
-          <form class="panel" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area(), prepMinutes: prep() })">
+          <form class="panel" ngNativeValidate (ngSubmit)="saveDetails()">
             <h2>Restaurant details</h2>
             <label>Name <input name="place" required maxlength="80" [(ngModel)]="place"></label>
             <label>Cuisine <input name="cuisine" required maxlength="60" [(ngModel)]="cuisine"></label>
             <label>Area <input name="area" required maxlength="80" [(ngModel)]="area"></label>
             <label>Usual cooking time in minutes <input name="prep" type="number" required min="5" max="90" [(ngModel)]="prep"></label>
+            <p class="dim">{{ at() ? 'Drag the pin to your entrance.' : 'Tap the map to show where you are, so nearby customers can find you.' }}</p>
+            <app-map [pins]="pins()" [pick]="true" (moved)="at.set($event)" />
             @if (menu(); as m) {
               <label class="photo-pick wide"><img [src]="photo(m.restaurant.photoId)" alt="" width="320" height="180">
                 <span>Change cover photo</span><input type="file" accept="image/jpeg,image/png" aria-label="Cover photo" (change)="upload($event, '')"></label>
@@ -88,6 +92,12 @@ export class MenuEditor {
   protected readonly prep = signal(20);
   protected readonly category = signal('');
 
+  protected readonly at = signal<Point | null>(null);
+  protected readonly pins = computed((): Pin[] => {
+    const at = this.at();
+    return at ? [{ id: 'shop', kind: 'shop', name: this.menu()?.restaurant?.name ?? 'Your restaurant', movable: true, ...at }] : [];
+  });
+
   constructor() {
     void this.load();
   }
@@ -100,6 +110,7 @@ export class MenuEditor {
       this.cuisine.set(menu.restaurant.cuisine);
       this.area.set(menu.restaurant.area);
       this.prep.set(menu.restaurant.prepMinutes);
+      this.at.set(position(menu.restaurant));
     } catch (e) {
       // 404 only means the owner hasn't set up a restaurant yet.
       if (!(e instanceof HttpErrorResponse && e.status === 404)) this.error.set(problem(e));
@@ -115,6 +126,12 @@ export class MenuEditor {
       this.error.set(problem(e));
       return false;
     }
+  }
+
+  protected saveDetails() {
+    void this.save('put', '', {
+      name: this.place(), cuisine: this.cuisine(), area: this.area(), prepMinutes: this.prep(), ...this.at(),
+    });
   }
 
   protected async saveItem() {

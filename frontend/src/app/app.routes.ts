@@ -11,6 +11,7 @@ const only = (role: Role): CanActivateFn => () => {
 
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./pages/browse').then((m) => m.Browse) },
+  { path: 'location', loadComponent: () => import('./pages/location').then((m) => m.LocationPage) },
   { path: 'login', loadComponent: () => import('./pages/login').then((m) => m.Login) },
   { path: 'restaurants/:id', loadComponent: () => import('./pages/restaurant').then((m) => m.RestaurantPage) },
   { path: 'checkout', canActivate: [only('CUSTOMER')], loadComponent: () => import('./pages/checkout').then((m) => m.Checkout) },

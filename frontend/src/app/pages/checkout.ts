@@ -1,17 +1,21 @@
-import { Component, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, problem } from '../core/api';
 import { Cart, CartLine } from '../core/cart';
 import { Bill, NewOrder, Offer, OrderDetail } from '../core/models';
+import { MapView, Pin } from '../core/map';
 import { photo } from '../core/photo';
+import { Places, Point, position } from '../core/place';
 import { RupeesPipe } from '../core/rupees.pipe';
 
-const ADDRESSES = 'bhojanow.addresses';
+/** An address and its pin travel together, so choosing an old address can't leave the pin somewhere else. */
+interface Saved extends Point { address: string }
+const ADDRESSES = 'bhojanow.places';
 
 @Component({
   selector: 'app-checkout',
-  imports: [FormsModule, RouterLink, RupeesPipe],
+  imports: [FormsModule, MapView, RouterLink, RupeesPipe],
   template: `
     <section class="wrap page">
       @if (cart.restaurant(); as r) {
@@ -35,12 +39,14 @@ const ADDRESSES = 'bhojanow.addresses';
             <p><a [routerLink]="['/restaurants', r.id]">Add more from {{ r.name }}</a></p>
           </div>
           <form class="panel" ngNativeValidate (ngSubmit)="place()">
-            <label>Deliver to
+            <app-map [pins]="pins()" [pick]="true" (moved)="places.set($event)" />
+            <p class="dim">{{ places.here() ? 'Drag the pin to your door.' : 'Tap the map to show us your door.' }}</p>
+            <label>Address
               <textarea name="address" rows="3" required maxlength="300" autocomplete="street-address" [(ngModel)]="address"></textarea>
             </label>
             @if (saved().length) {
               <div class="chips" role="group" aria-label="Addresses you used before">
-                @for (a of saved(); track a) { <button type="button" [class.on]="address() === a" (click)="address.set(a)">{{ a }}</button> }
+                @for (a of saved(); track a.address) { <button type="button" [class.on]="address() === a.address" (click)="reuse(a)">{{ a.address }}</button> }
               </div>
             }
             <fieldset class="pay"><legend>Pay with</legend>
@@ -61,13 +67,13 @@ const ADDRESSES = 'bhojanow.addresses';
               <dl>
                 <div><dt>Food</dt><dd>{{ b.itemsPaise | rupees }}</dd></div>
                 @if (b.discountPaise) { <div class="saving"><dt>{{ b.offerCode }}</dt><dd>− {{ b.discountPaise | rupees }}</dd></div> }
-                <div><dt>Delivery</dt><dd>{{ b.deliveryFeePaise | rupees }}</dd></div>
+                <div><dt>Delivery{{ b.distanceKm === null ? '' : ', ' + b.distanceKm.toFixed(1) + ' km' }}</dt><dd>{{ b.deliveryFeePaise | rupees }}</dd></div>
                 <div class="sum"><dt>Total</dt><dd>{{ b.totalPaise | rupees }}</dd></div>
               </dl>
               <p>Arrives in about {{ b.etaMinutes }} minutes{{ b.discountPaise ? '. You save on this order.' : '.' }}</p>
             }
             @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-            <button class="primary" [disabled]="busy() || !address().trim() || !bill()">@if (busy()) { Placing your order } @else { @if (bill(); as b) { Place order, {{ b.totalPaise | rupees }} } @else { Place order } }</button>
+            <button class="primary" [disabled]="busy() || !address().trim() || !places.here() || !bill()">@if (busy()) { Placing your order } @else { @if (bill(); as b) { Place order, {{ b.totalPaise | rupees }} } @else { Place order } }</button>
             <small>No real money moves in this project.</small>
           </form>
         </div>
@@ -82,6 +88,16 @@ export class Checkout {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   protected readonly cart = inject(Cart);
+  protected readonly places = inject(Places);
+  protected readonly pins = computed((): Pin[] => {
+    const here = this.places.here();
+    const restaurant = this.cart.restaurant();
+    const shop = restaurant && position(restaurant);
+    return [
+      ...(here ? [{ id: 'home', kind: 'home', name: 'Your door', lat: here.lat, lng: here.lng, movable: true } as const] : []),
+      ...(restaurant && shop ? [{ id: 'shop', kind: 'shop', name: restaurant.name, ...shop } as const] : []),
+    ];
+  });
   protected readonly offers = signal<Offer[]>([]);
   protected readonly offer = signal(sessionStorage.getItem('bhojanow.offer') ?? '');
   /** From the order service, so the total shown is the total charged. */
@@ -94,7 +110,7 @@ export class Checkout {
     { id: 'TEST_DECLINE', name: 'Declined', note: 'Test a failure' },
   ];
   protected readonly saved = signal(addresses());
-  protected readonly address = signal(this.saved()[0] ?? '');
+  protected readonly address = signal('');
   protected readonly method = signal('UPI');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -106,15 +122,16 @@ export class Checkout {
       const restaurant = this.cart.restaurant();
       const lines = this.cart.lines();
       const offer = this.offer();
-      if (restaurant) untracked(() => void this.price(restaurant.id, lines, offer));
+      const here = this.places.here();
+      if (restaurant) untracked(() => void this.price(restaurant.id, lines, offer, here));
     });
   }
 
-  private async price(restaurantId: string, lines: CartLine[], offerCode: string) {
+  private async price(restaurantId: string, lines: CartLine[], offerCode: string, here: Point | null) {
     const mine = ++this.asked; // Taps can overtake each other; only the newest answer counts.
     try {
       const items = lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity }));
-      const bill = await this.api.post<Bill>('/orders/quote', { restaurantId, offerCode: offerCode || null, items });
+      const bill = await this.api.post<Bill>('/orders/quote', { restaurantId, place: here && { lat: here.lat, lng: here.lng }, offerCode: offerCode || null, items });
       if (mine === this.asked) {
         this.bill.set(bill);
         this.error.set('');
@@ -132,16 +149,24 @@ export class Checkout {
     sessionStorage.setItem('bhojanow.offer', this.offer());
   }
 
+  protected reuse(saved: Saved) {
+    this.address.set(saved.address);
+    this.places.set(saved);
+  }
+
   protected change(line: CartLine, by: number) {
     this.cart.change(this.cart.restaurant()!, line.item, by);
   }
 
   protected async place() {
     const restaurant = this.cart.restaurant();
-    if (!restaurant || this.busy()) return;
+    const here = this.places.here();
+    if (!restaurant || !here || this.busy()) return;
+    const place = { lat: here.lat, lng: here.lng };
     const order: NewOrder = {
       restaurantId: restaurant.id,
       address: this.address().trim(),
+      place,
       paymentMethod: this.method(),
       offerCode: this.bill()?.discountPaise ? this.offer() : null,
       items: this.cart.lines().map((l) => ({ itemId: l.item.id, quantity: l.quantity })),
@@ -156,7 +181,7 @@ export class Checkout {
       this.cart.clear();
       sessionStorage.removeItem('bhojanow.offer');
       localStorage.setItem(ADDRESSES,
-        JSON.stringify([order.address, ...this.saved().filter((a) => a !== order.address)].slice(0, 3)));
+        JSON.stringify([{ address: order.address, ...place }, ...this.saved().filter((a) => a.address !== order.address)].slice(0, 3)));
       await this.router.navigate(['/orders', placed.order.id]);
     } catch (e) {
       this.error.set(problem(e));
@@ -171,9 +196,9 @@ function randomKey(): string {
 }
 
 /** The last few addresses, kept only in this browser. */
-function addresses(): string[] {
+function addresses(): Saved[] {
   try {
-    return JSON.parse(localStorage.getItem(ADDRESSES) ?? '[]') as string[];
+    return JSON.parse(localStorage.getItem(ADDRESSES) ?? '[]') as Saved[];
   } catch {
     return [];
   }

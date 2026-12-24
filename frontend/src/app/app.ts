@@ -4,6 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Api, poller } from './core/api';
 import { Cart } from './core/cart';
 import { Notice } from './core/models';
+import { Places } from './core/place';
 import { Session } from './core/session';
 import { Toast } from './core/toast';
 
@@ -14,6 +15,9 @@ import { Toast } from './core/toast';
     <header class="top">
       <div class="wrap bar">
         <a class="brand" routerLink="/"><img src="mark.svg" alt="" width="28" height="28">Bhojanow</a>
+        @if (!session.role() || session.role() === 'CUSTOMER') {
+          <a class="where" routerLink="/location"><small>Deliver to</small> {{ places.here()?.label ?? 'Set location' }}</a>
+        }
         <nav aria-label="Main">
           @switch (session.role()) {
             @case ('RESTAURANT') {
@@ -59,6 +63,7 @@ import { Toast } from './core/toast';
 export class App {
   protected readonly session = inject(Session);
   protected readonly cart = inject(Cart);
+  protected readonly places = inject(Places);
   protected readonly toast = inject(Toast);
   private readonly api = inject(Api);
   private newest: number | null = null;

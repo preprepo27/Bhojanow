@@ -6,6 +6,7 @@ import com.bhojanow.common.messaging.Outbox;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -18,12 +19,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class Deliveries implements MessageHandler {
   public record Delivery(UUID orderId, String restaurantName, String address, long feePaise, String status,
-      boolean foodReady, OffsetDateTime createdAt) {}
+      boolean foodReady, OffsetDateTime createdAt, Double pickupLat, Double pickupLng, Double dropLat, Double dropLng) {}
+
+  /** What the customer's map shows. */
+  public record Track(String status, Double pickupLat, Double pickupLng, Double dropLat, Double dropLng,
+      Double partnerLat, Double partnerLng, OffsetDateTime locatedAt) {}
 
   public record Earnings(long todayPaise, long totalPaise, long deliveries) {}
 
   private static final String SELECT =
-      "SELECT order_id, restaurant_name, address, fee_paise, status, food_ready, created_at FROM deliveries ";
+      "SELECT order_id, restaurant_name, address, fee_paise, status, food_ready, created_at, pickup_lat,"
+          + " pickup_lng, drop_lat, drop_lng FROM deliveries ";
 
   private final JdbcClient jdbc;
   private final Outbox outbox;
@@ -40,17 +46,45 @@ public class Deliveries implements MessageHandler {
   public void handle(Envelope m) {
     switch (m.type()) {
       case "delivery.assign" -> jdbc.sql("""
-              INSERT INTO deliveries (order_id, restaurant_name, address, fee_paise)
-              VALUES (:order, :restaurant, :address, :fee)""")
+              INSERT INTO deliveries (order_id, restaurant_name, address, fee_paise, customer_id,
+                pickup_lat, pickup_lng, drop_lat, drop_lng)
+              VALUES (:order, :restaurant, :address, :fee, :customer, :pickupLat, :pickupLng, :dropLat, :dropLng)""")
           .param("order", m.orderId()).param("restaurant", m.text("restaurantName"))
-          .param("address", m.text("address")).param("fee", m.number("feePaise")).update();
+          .param("address", m.text("address")).param("fee", m.number("feePaise"))
+          .param("customer", m.payload().has("customerId") ? m.uuid("customerId") : null)
+          .param("pickupLat", position(m, "pickupLat")).param("pickupLng", position(m, "pickupLng"))
+          .param("dropLat", position(m, "dropLat")).param("dropLng", position(m, "dropLng")).update();
       case "delivery.ready" -> jdbc.sql("UPDATE deliveries SET food_ready = true WHERE order_id = :order")
           .param("order", m.orderId()).update();
       case "delivery.cancel" -> jdbc.sql("""
-              UPDATE deliveries SET status = 'CANCELLED' WHERE order_id = :order AND status <> 'DELIVERED'""")
+              UPDATE deliveries SET status = 'CANCELLED', partner_lat = NULL, partner_lng = NULL, located_at = NULL
+              WHERE order_id = :order AND status <> 'DELIVERED'""")
           .param("order", m.orderId()).update();
       default -> throw new IllegalArgumentException("Unexpected message " + m.type());
     }
+  }
+
+  /** Messages sent by the previous version have no positions. */
+  private static Double position(Envelope m, String field) {
+    var value = m.payload().path(field);
+    return value.isNumber() ? value.asDouble() : null;
+  }
+
+  /** Returns nothing for someone else's order, exactly as for one that doesn't exist. */
+  public Optional<Track> track(UUID orderId, UUID customerId) {
+    return jdbc.sql("""
+            SELECT status, pickup_lat, pickup_lng, drop_lat, drop_lng, partner_lat, partner_lng, located_at
+            FROM deliveries WHERE order_id = :order AND customer_id = :customer""")
+        .param("order", orderId).param("customer", customerId).query(Track.class).optional();
+  }
+
+  /** Accepted only from the partner who has this delivery, and only while it's in progress. */
+  public void locate(UUID orderId, UUID partnerId, double lat, double lng) {
+    int changed = jdbc.sql("""
+            UPDATE deliveries SET partner_lat = :lat, partner_lng = :lng, located_at = now()
+            WHERE order_id = :order AND partner_id = :partner AND status IN ('ASSIGNED', 'PICKED_UP')""")
+        .param("lat", lat).param("lng", lng).param("order", orderId).param("partner", partnerId).update();
+    require(changed, "This delivery is no longer in progress.");
   }
 
   public List<Delivery> open() {
@@ -97,7 +131,8 @@ public class Deliveries implements MessageHandler {
   @Transactional
   public void deliver(UUID orderId, UUID partnerId) {
     int changed = jdbc.sql("""
-            UPDATE deliveries SET status = 'DELIVERED', delivered_at = now()
+            UPDATE deliveries SET status = 'DELIVERED', delivered_at = now(), partner_lat = NULL, partner_lng = NULL,
+              located_at = NULL
             WHERE order_id = :order AND partner_id = :partner AND status = 'PICKED_UP'""")
         .param("order", orderId).param("partner", partnerId).update();
     require(changed, "Pick up the food before marking it delivered.");

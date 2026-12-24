@@ -31,6 +31,8 @@ Every service except the gateway has its own PostgreSQL database and login.
 | At-least-once delivery, idempotent consumers | Simple and reliable | Every consumer must detect duplicates |
 | `JdbcClient` with plain SQL instead of JPA | Locks and conditional updates are visible in the code | More SQL to write; no automatic change tracking |
 | Every service declares every queue | A message is never dropped because its receiver hasn't started yet | Routes are defined in one shared class |
+| Distance is a straight line times 1.3 | No routing service to run or pay for | Fees and times are estimates |
+| Partner position is polled every 3 seconds | Works through any proxy, with nothing new to run | More requests than a WebSocket would need |
 | RabbitMQ before Kafka | Routing, retries and dead-lettering fit commands well | No long-term replay of events |
 | One repository | Easy to run and review for a team of four | CI must build only what changed |
 
@@ -58,4 +60,5 @@ Order items store the name and price at the time of ordering, so a later menu ch
 - Five wrong passwords lock an email for 15 minutes. An unknown email gets the same answer, in the same time, as a wrong password.
 - nginx sends a content security policy, so the browser refuses scripts that aren't ours.
 - Every uploaded photo is decoded and redrawn as a new JPEG. That refuses files that aren't pictures and removes hidden data such as location.
+- Only the customer who placed an order can read the partner's position, and only while the delivery is in progress. One position is kept, never a trail, and it is erased at the end.
 - Secrets come from the environment locally and from Secret Manager on Google Cloud.

@@ -37,6 +37,11 @@ The order service also announces `order.status-changed`, which the notification 
 
 Every message carries `messageId`, `type`, `orderId`, `occurredAt`, `version` and `payload`.
 
+## Distance
+
+- The order service measures from the restaurant to the customer's pin and sets the delivery fee and time: Rs 30 up to 3 km, then Rs 8 for each further kilometre. Beyond 10 km the order is refused.
+- `delivery.assign` carries both positions and the customer's id, so the delivery service can show the map without asking anyone. Messages from before this change have neither, and are still accepted.
+
 ## Offers and ratings
 
 - The order service works out every bill. The checkout page asks for a quote and shows that answer, so the total shown is the total charged.

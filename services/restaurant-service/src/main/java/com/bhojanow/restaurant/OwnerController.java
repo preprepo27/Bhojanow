@@ -1,11 +1,14 @@
 package com.bhojanow.restaurant;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -28,7 +31,8 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasRole('RESTAURANT')")
 public class OwnerController {
   public record Profile(@NotBlank @Size(max = 80) String name, @NotBlank @Size(max = 60) String cuisine,
-      @NotBlank @Size(max = 80) String area, @Min(5) @Max(90) int prepMinutes) {}
+      @NotBlank @Size(max = 80) String area, @Min(5) @Max(90) int prepMinutes,
+      @DecimalMin("-90") @DecimalMax("90") BigDecimal lat, @DecimalMin("-180") @DecimalMax("180") BigDecimal lng) {}
 
   public record Open(boolean open) {}
 
@@ -49,15 +53,21 @@ public class OwnerController {
     return catalog.menu(restaurantOf(user)).orElseThrow();
   }
 
+  /** Leaving the position out keeps the one already saved. */
   @PutMapping
   public Catalog.Menu save(@AuthenticationPrincipal Jwt user, @Valid @RequestBody Profile p) {
+    if ((p.lat() == null) != (p.lng() == null)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A position needs both latitude and longitude.");
+    }
     jdbc.sql("""
-            INSERT INTO restaurants (id, owner_id, name, cuisine, area, prep_minutes)
-            VALUES (:id, :owner, :name, :cuisine, :area, :prep)
+            INSERT INTO restaurants (id, owner_id, name, cuisine, area, prep_minutes, lat, lng)
+            VALUES (:id, :owner, :name, :cuisine, :area, :prep, :lat, :lng)
             ON CONFLICT (owner_id) DO UPDATE SET name = excluded.name, cuisine = excluded.cuisine, area = excluded.area,
-              prep_minutes = excluded.prep_minutes""")
+              prep_minutes = excluded.prep_minutes,
+              lat = coalesce(excluded.lat, restaurants.lat), lng = coalesce(excluded.lng, restaurants.lng)""")
         .param("id", UUID.randomUUID()).param("owner", UUID.fromString(user.getSubject()))
-        .param("name", p.name()).param("cuisine", p.cuisine()).param("area", p.area()).param("prep", p.prepMinutes()).update();
+        .param("name", p.name()).param("cuisine", p.cuisine()).param("area", p.area()).param("prep", p.prepMinutes())
+        .param("lat", number(p.lat())).param("lng", number(p.lng())).update();
     return changed(user);
   }
 
@@ -100,6 +110,10 @@ public class OwnerController {
     jdbc.sql("DELETE FROM menu_items WHERE id = :id AND restaurant_id = :restaurant")
         .param("id", itemId).param("restaurant", restaurantOf(user)).update();
     return changed(user);
+  }
+
+  private static Double number(BigDecimal value) {
+    return value == null ? null : value.doubleValue();
   }
 
   private Catalog.Menu changed(Jwt user) {
