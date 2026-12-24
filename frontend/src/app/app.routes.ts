@@ -20,5 +20,6 @@ export const routes: Routes = [
   { path: 'menu', canActivate: [only('RESTAURANT')], loadComponent: () => import('./pages/menu-editor').then((m) => m.MenuEditor) },
   { path: 'deliveries', canActivate: [only('PARTNER')], loadComponent: () => import('./pages/deliveries').then((m) => m.Deliveries) },
   { path: 'admin', canActivate: [only('ADMIN')], loadComponent: () => import('./pages/admin').then((m) => m.Admin) },
+  { path: 'credits', loadComponent: () => import('./pages/credits').then((m) => m.Credits) },
   { path: '**', redirectTo: '' },
 ];

@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, problem } from '../core/api';
 import { Cart, CartLine } from '../core/cart';
 import { Bill, NewOrder, Offer, OrderDetail } from '../core/models';
-import { picture } from '../core/picture';
+import { photo } from '../core/photo';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 const ADDRESSES = 'bhojanow.addresses';
@@ -15,13 +15,13 @@ const ADDRESSES = 'bhojanow.addresses';
   template: `
     <section class="wrap page">
       @if (cart.restaurant(); as r) {
-        <h1>Your order from {{ r.name }}</h1>
+        <h1>Checkout</h1><p class="dim">{{ r.name }}, {{ r.area }}</p>
         <div class="columns">
           <div>
             <ul class="menu">
               @for (line of cart.lines(); track line.item.id) {
                 <li>
-                  <img [src]="picture(line.item.name)" alt="" width="64" height="64">
+                  <img [src]="photo(line.item.photoId)" alt="" width="64" height="64">
                   <h2>{{ line.item.name }}</h2>
                   <strong>{{ line.item.pricePaise * line.quantity | rupees }}</strong>
                   <span class="stepper">
@@ -34,7 +34,7 @@ const ADDRESSES = 'bhojanow.addresses';
             </ul>
             <p><a [routerLink]="['/restaurants', r.id]">Add more from {{ r.name }}</a></p>
           </div>
-          <form class="card" ngNativeValidate (ngSubmit)="place()">
+          <form class="panel" ngNativeValidate (ngSubmit)="place()">
             <label>Deliver to
               <textarea name="address" rows="3" required maxlength="300" autocomplete="street-address" [(ngModel)]="address"></textarea>
             </label>
@@ -72,8 +72,7 @@ const ADDRESSES = 'bhojanow.addresses';
           </form>
         </div>
       } @else {
-        <div class="empty big"><img src="food/dish.svg" alt="" width="130" height="130">
-          <h1>Your cart is empty</h1><p>Pick a restaurant and add something you like.</p>
+        <div class="nothing"><h1>Your cart is empty</h1><p>Pick a restaurant and add something you like.</p>
           <a class="button primary" routerLink="/">Choose a restaurant</a></div>
       }
     </section>
@@ -88,11 +87,11 @@ export class Checkout {
   /** From the order service, so the total shown is the total charged. */
   protected readonly bill = signal<Bill | null>(null);
   private asked = 0;
-  protected readonly picture = picture;
+  protected readonly photo = photo;
   protected readonly methods = [
     { id: 'UPI', name: 'UPI', note: 'Simulated' },
     { id: 'CARD', name: 'Card', note: 'Simulated' },
-    { id: 'TEST_DECLINE', name: 'Declined', note: 'To test a failure' },
+    { id: 'TEST_DECLINE', name: 'Declined', note: 'Test a failure' },
   ];
   protected readonly saved = signal(addresses());
   protected readonly address = signal(this.saved()[0] ?? '');

@@ -10,35 +10,35 @@ import { HOME, Session } from '../core/session';
   selector: 'app-login',
   imports: [FormsModule],
   template: `
-    <section class="split">
-      <div class="hero-side">
-        <h1>{{ joining() ? 'Join Bhojanow' : 'Welcome back' }}</h1>
-        <p>Order a meal, run a kitchen or deliver, all in one app.</p>
-        <img src="food/meals.svg" alt="" width="380" height="380">
-      </div>
-      <form class="card" ngNativeValidate (ngSubmit)="submit()">
+    <section class="auth">
+      <form class="panel" ngNativeValidate (ngSubmit)="submit()">
+        <div>
+          <h1>{{ joining() ? 'Create your account' : 'Log in' }}</h1>
+          @if (cart.count()) { <p class="dim">Log in or sign up to place your order from {{ cart.restaurant()?.name }}. Your cart is saved.</p> }
+        </div>
         @if (joining()) {
           <label>Name <input name="name" autocomplete="name" required maxlength="80" [(ngModel)]="name"></label>
-          <label>I want to
-            <select name="role" [(ngModel)]="role">
-              <option value="CUSTOMER">Order food</option>
-              <option value="RESTAURANT">Run a restaurant</option>
-              <option value="PARTNER">Deliver orders</option>
-            </select>
-          </label>
+          @if (!cart.count()) {
+            <label>I want to
+              <select name="role" [(ngModel)]="role">
+                <option value="CUSTOMER">Order food</option>
+                <option value="RESTAURANT">Run a restaurant</option>
+                <option value="PARTNER">Deliver orders</option>
+              </select>
+            </label>
+          }
         }
         <label>Email <input name="email" type="email" autocomplete="email" required [(ngModel)]="email"></label>
         <label>Password
           <input name="password" [type]="visible() ? 'text' : 'password'" required maxlength="72" [attr.minlength]="joining() ? 10 : null"
             [attr.autocomplete]="joining() ? 'new-password' : 'current-password'" [(ngModel)]="password">
+          @if (joining()) { <small>At least 10 characters</small> }
         </label>
         <label class="check"><input name="visible" type="checkbox" [(ngModel)]="visible"> Show password</label>
-        @if (joining()) { <small>Use at least 10 characters.</small> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         <button class="primary" [disabled]="busy()">{{ joining() ? 'Create account' : 'Log in' }}</button>
-        <button type="button" class="link" (click)="swap()">
-          {{ joining() ? 'I already have an account' : 'Create a new account' }}
-        </button>
+        <p class="dim">{{ joining() ? 'Already have an account?' : 'New to Bhojanow?' }}
+          <button type="button" class="link" (click)="swap()">{{ joining() ? 'Log in' : 'Create an account' }}</button></p>
       </form>
     </section>
   `,
@@ -46,9 +46,10 @@ import { HOME, Session } from '../core/session';
 export class Login {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
-  private readonly cart = inject(Cart);
+  protected readonly cart = inject(Cart);
 
-  protected readonly joining = signal(false);
+  /** Someone with a full cart who has never logged in here is most likely new. */
+  protected readonly joining = signal(this.cart.count() > 0 && !this.session.knownHere());
   protected readonly visible = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -68,7 +69,7 @@ export class Login {
     this.error.set('');
     try {
       if (this.joining()) {
-        await this.session.register(this.name(), this.email(), this.password(), this.role());
+        await this.session.register(this.name(), this.email(), this.password(), this.cart.count() ? 'CUSTOMER' : this.role());
       } else {
         await this.session.login(this.email(), this.password());
       }

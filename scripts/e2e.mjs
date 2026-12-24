@@ -155,10 +155,38 @@ await until('the delivery to be cancelled', async () =>
 step('support can cancel an accepted order; the kitchen, partner and payment all follow');
 
 // Login tokens
-const { refreshToken } = customer;
-await ok('POST', '/api/auth/refresh', { body: { refreshToken } });
-assert.equal((await call('POST', '/api/auth/refresh', { body: { refreshToken } })).status, 401);
-step('a refresh token works once');
+const cookieOf = (answer) => answer.headers.get('set-cookie');
+const account = { name: 'Token test', email: `token-${run}@test.local`, password: randomUUID(), role: 'CUSTOMER' };
+const signedUp = await call('POST', '/api/auth/register', { body: account });
+assert.match(cookieOf(signedUp), /HttpOnly/i);
+assert.match(cookieOf(signedUp), /SameSite=Strict/i);
+assert.equal(signedUp.data.refreshToken, undefined);
+const Cookie = cookieOf(signedUp).split(';')[0];
+assert.ok((await ok('POST', '/api/auth/refresh', { headers: { Cookie } })).accessToken);
+assert.equal((await call('POST', '/api/auth/refresh', { headers: { Cookie } })).status, 401);
+assert.equal((await call('POST', '/api/auth/refresh')).status, 401);
+step('the refresh token is hidden from page scripts and works once');
+
+const attempt = async (password) => (await call('POST', '/api/auth/login', { body: { email: account.email, password } })).status;
+assert.equal(await attempt(account.password), 200);
+for (let i = 0; i < 5; i++) assert.equal(await attempt('wrong password'), 401);
+assert.equal(await attempt(account.password), 429);
+step('five wrong passwords lock the account for a while');
+
+// Photos
+const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const upload = (body, token = owner, type = 'image/png') => call('PUT', `/api/restaurants/mine/menu/${dosa.id}/photo?credit=Tester`,
+  { token, body, raw: true, headers: { 'Content-Type': type } });
+const photo = await upload(pixel);
+assert.equal(photo.status, 200, JSON.stringify(photo.data));
+const picture = await call('GET', `/api/restaurants/photos/${photo.data.photoId}`);
+assert.equal(picture.headers.get('content-type'), 'image/jpeg');
+assert.match(picture.headers.get('cache-control'), /immutable/);
+assert.equal((await upload(Buffer.from('<script>'))).status, 422);
+assert.equal((await upload(pixel, buyer)).status, 403);
+assert.ok((await upload(pixel)).data.photoId);
+assert.equal((await call('GET', `/api/restaurants/photos/${photo.data.photoId}`)).status, 404);
+step('dish photos are checked, redrawn as JPEG and replaced cleanly');
 
 assert.equal((await ok('GET', '/api/payments/totals', { token: admin })).ledgerSumPaise, 0);
 step('the ledger adds up to zero');

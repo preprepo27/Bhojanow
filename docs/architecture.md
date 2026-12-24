@@ -38,8 +38,8 @@ Every service except the gateway has its own PostgreSQL database and login.
 
 | Service | Main tables |
 |---|---|
-| User | users, refresh_tokens |
-| Restaurant | restaurants, menu_items, restaurant_orders, restaurant_order_lines, reviews, favourites |
+| User | users, refresh_tokens, login_failures |
+| Restaurant | restaurants, menu_items, restaurant_orders, restaurant_order_lines, reviews, favourites, photos |
 | Order | orders, order_items, order_status_history, offers, offer_uses, order_ratings |
 | Payment | payments, ledger_entries |
 | Delivery | deliveries |
@@ -54,5 +54,8 @@ Order items store the name and price at the time of ordering, so a later menu ch
 - Login returns a short-lived access token and a refresh token.
 - Each service checks the token, the role and who owns the record. The gateway only routes and limits request rates.
 - Only the User service holds the signing key. The others fetch the public key from it.
-- The browser keeps tokens in localStorage. That is simple, but a script injected into the page could read them. An HttpOnly cookie for the refresh token would be safer before a public launch.
+- The access token lasts 15 minutes and stays in the page's memory. The refresh token is in an HttpOnly, SameSite=Strict cookie, so page scripts can't read it. It works once and is then replaced.
+- Five wrong passwords lock an email for 15 minutes. An unknown email gets the same answer, in the same time, as a wrong password.
+- nginx sends a content security policy, so the browser refuses scripts that aren't ours.
+- Every uploaded photo is decoded and redrawn as a new JPEG. That refuses files that aren't pictures and removes hidden data such as location.
 - Secrets come from the environment locally and from Secret Manager on Google Cloud.

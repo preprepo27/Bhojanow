@@ -1,18 +1,19 @@
 // Small helpers shared by the scripts. Needs Node 20 or later and nothing else.
 export const BASE = process.env.BASE_URL ?? 'http://localhost:8080';
 
-export async function call(method, path, { token, body, headers = {} } = {}) {
+export async function call(method, path, { token, body, raw = false, headers = {} } = {}) {
   const response = await fetch(BASE + path, {
     method,
     headers: {
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body && !raw ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: raw ? body : body ? JSON.stringify(body) : undefined,
   });
   const text = await response.text();
-  return { status: response.status, data: text ? JSON.parse(text) : null };
+  const json = response.headers.get('content-type')?.includes('json');
+  return { status: response.status, data: text && json ? JSON.parse(text) : null, headers: response.headers };
 }
 
 export async function ok(method, path, options) {

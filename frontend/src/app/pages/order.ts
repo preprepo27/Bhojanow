@@ -5,7 +5,6 @@ import { Router } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Cart } from '../core/cart';
 import { Menu, OrderDetail, OrderStatus, STATUS_TEXT } from '../core/models';
-import { picture } from '../core/picture';
 import { RupeesPipe } from '../core/rupees.pipe';
 import { Toast } from '../core/toast';
 
@@ -33,7 +32,7 @@ const SENTENCE: Record<OrderStatus, string> = {
   imports: [DatePipe, FormsModule, RupeesPipe],
   template: `
     @if (detail(); as d) {
-      <section class="hero small"><div class="wrap">
+      <section class="wrap banner"><div>
         <h1 aria-live="polite">{{ text[d.order.status] }}</h1>
         <p>{{ d.order.restaurantName }}{{ d.order.partnerName ? ', delivered by ' + d.order.partnerName : '' }}</p>
       </div></section>
@@ -51,17 +50,16 @@ const SENTENCE: Record<OrderStatus, string> = {
         } @else {
           <p class="now">{{ sentence[d.order.status] }}
             @if (d.order.status !== 'DELIVERED') { <small>Expected by about {{ arrival() | date: 'h:mm a' }}</small> }</p>
-          <div class="road" aria-hidden="true"><i [style.width.%]="progress() + (d.order.status === 'DELIVERED' ? 16.6 : 8)"></i><img src="rider.svg" alt="" [style.left.%]="progress()"></div>
           <ol class="track">
             @for (s of steps(); track s.status) {
-              <li [class.done]="s.at"><b>{{ s.label }}</b><small>{{ s.at | date: 'h:mm a' }}</small></li>
+              <li [class.done]="s.at" [class.current]="s.status === d.order.status"><b>{{ s.label }}</b><small>{{ s.at | date: 'h:mm a' }}</small></li>
             }
           </ol>
         }
         @if (d.order.status === 'DELIVERED') {
           @if (d.order.stars) { <p class="notice">You rated this order {{ d.order.stars }} ★. Thank you!</p> }
           @else {
-            <form class="card rate" ngNativeValidate (ngSubmit)="rate()">
+            <form class="panel rate" ngNativeValidate (ngSubmit)="rate()">
               <h2>How was your food?</h2>
               <div class="star-row" role="radiogroup" aria-label="Your rating">
                 @for (n of [1, 2, 3, 4, 5]; track n) {
@@ -80,10 +78,10 @@ const SENTENCE: Record<OrderStatus, string> = {
         <div class="columns">
           <ul class="menu">
             @for (i of d.items; track $index) {
-              <li><img [src]="picture(i.name)" alt="" width="64" height="64"><h2>{{ i.quantity }} × {{ i.name }}</h2><strong>{{ i.quantity * i.pricePaise | rupees }}</strong></li>
+              <li><h2>{{ i.quantity }} × {{ i.name }}</h2><strong>{{ i.quantity * i.pricePaise | rupees }}</strong></li>
             }
           </ul>
-          <div class="card">
+          <div class="panel">
             <dl>
               <div><dt>Food</dt><dd>{{ d.order.itemsPaise | rupees }}</dd></div>
               @if (d.order.discountPaise) { <div class="saving"><dt>{{ d.order.offerCode }}</dt><dd>− {{ d.order.discountPaise | rupees }}</dd></div> }
@@ -113,7 +111,6 @@ export class OrderPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(Toast);
   private readonly poll = poller();
-  protected readonly picture = picture;
   protected readonly sentence = SENTENCE;
   protected readonly sure = signal(false);
   protected readonly busy = signal(false);
@@ -123,8 +120,6 @@ export class OrderPage implements OnInit {
     const order = this.detail()?.order;
     return order ? Date.parse(order.createdAt) + order.etaMinutes * 60_000 : null;
   });
-  protected readonly progress = computed(() =>
-    Math.max(0, STEPS.findIndex((s) => s.status === this.detail()?.order.status)) * (100 / STEPS.length));
   protected readonly text = STATUS_TEXT;
   protected readonly detail = signal<OrderDetail | null>(null);
   protected readonly error = signal('');
