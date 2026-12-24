@@ -101,9 +101,13 @@ public class OrderPlacement {
   private UUID save(UUID customerId, String key, String hash, Request request, MenuClient.Restaurant restaurant,
       List<Orders.Line> lines) {
     var id = UUID.randomUUID();
+    // One customer's orders take turns. Without this, a second tap could arrive just after the first
+    // was saved and be told that its own offer is already used.
+    jdbc.sql("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(:customer, 0))")
+        .param("customer", customerId.toString()).query(Integer.class).single();
     var repeat = earlier(customerId, key, hash);
     if (repeat.isPresent()) {
-      return repeat.get(); // Checked again here, or a repeat would be told its own offer is already used.
+      return repeat.get();
     }
     var bill = bill(customerId, lines, request.offerCode(), restaurant.etaMinutes());
     if (bill.offerProblem() != null) {
@@ -123,7 +127,7 @@ public class OrderPlacement {
         .param("total", bill.totalPaise()).param("key", key).param("hash", hash).param("timeout", timeoutSeconds)
         .update();
     if (added == 0) {
-      // Another tap got here first and has committed by now.
+      // The lock should prevent this. The unique key is the guarantee.
       return earlier(customerId, key, hash).orElseThrow();
     }
     for (int i = 0; i < lines.size(); i++) {

@@ -56,6 +56,7 @@ Every message carries `messageId`, `type`, `orderId`, `occurredAt`, `version` an
 | Restaurant accepts after that cancellation | Acceptance is ignored and the restaurant sees "Cancelled" |
 | Two partners accept one delivery | A conditional update lets only the first one win |
 | No partner found in 15 minutes | Admin is alerted to assign one or cancel with a refund |
+| Customer double-taps Place order with an offer | One customer's orders take turns through a PostgreSQL advisory lock, so the second tap gets the first order back |
 | Two orders use one offer at the same moment | The second is refused and nothing is saved |
 | Same message arrives twice | `processed_messages` makes the second one do nothing |
 | Service crashes after saving | The outbox publishes the message after restart |

@@ -119,8 +119,12 @@ await kitchen(saved.id, 'reject');
 await until('the refund', async () => (await view(saved.id)).order.refundStatus === 'DONE');
 assert.equal((await quote(2, offer)).discountPaise, 8_000);
 const keyed = randomUUID();
-const twice = await Promise.all([order(keyed, 'UPI', 2, offer), order(keyed, 'UPI', 2, offer)]);
-assert.deepEqual(twice.map((r) => r.status), [200, 200], JSON.stringify(twice.map((r) => r.data)));
+const twice = await Promise.all([0, 5, 10, 20].map(async (wait) => {
+  await new Promise((r) => setTimeout(r, wait)); // Slightly apart, the way real double taps arrive.
+  return order(keyed, 'UPI', 2, offer);
+}));
+twice.forEach((r) => assert.equal(r.status, 200, JSON.stringify(r.data)));
+assert.equal(new Set(twice.map((r) => r.data.order.id)).size, 1);
 await ok('POST', '/api/orders/admin/offers', { token: admin,
   body: { code: offer, percent: 50, maxDiscountPaise: 8_000, minItemsPaise: 15_000, firstOrderOnly: false, active: false } });
 assert.equal((await quote(2, offer)).discountPaise, 0);
