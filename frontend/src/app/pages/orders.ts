@@ -16,7 +16,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
         @for (o of orders(); track o.id) {
           <li><a [routerLink]="['/orders', o.id]">
             <span><strong>{{ o.restaurantName }}</strong><small>{{ o.createdAt | date: 'd MMM, h:mm a' }}</small></span>
-            <span class="tag" [class.good]="o.status === 'DELIVERED'" [class.bad]="o.status === 'CANCELLED'">{{ text[o.status] }}</span>
+            <span class="tag" [class.good]="o.status === 'DELIVERED'" [class.bad]="o.status === 'CANCELLED'">{{ o.stars ? 'You gave ' + o.stars + ' ★' : o.status === 'DELIVERED' ? 'Rate your food' : text[o.status] }}</span>
             <span>{{ o.totalPaise | rupees }}</span>
           </a></li>
         }

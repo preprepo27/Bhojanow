@@ -1,16 +1,17 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Api, poller, problem } from '../core/api';
 import {
-  DeadLetter, LedgerEntry, LedgerTotals, OrderStatus, OrderSummary, Restaurant, STATUS_TEXT, User,
+  DeadLetter, LedgerEntry, LedgerTotals, Offer, OrderStatus, OrderSummary, Restaurant, STATUS_TEXT, User,
 } from '../core/models';
 import { RupeesPipe } from '../core/rupees.pipe';
 
-type Tab = 'orders' | 'restaurants' | 'users' | 'payments' | 'messages';
+type Tab = 'orders' | 'restaurants' | 'users' | 'offers' | 'payments' | 'messages';
 
 @Component({
   selector: 'app-admin',
-  imports: [DatePipe, RupeesPipe],
+  imports: [DatePipe, FormsModule, RupeesPipe],
   template: `
     <section class="wrap page">
       <h1>Admin</h1>
@@ -62,6 +63,26 @@ type Tab = 'orders' | 'restaurants' | 'users' | 'payments' | 'messages';
             }
           </ul>
         }
+        @case ('offers') {
+          <div class="columns">
+            <ul class="rows">
+              @for (o of offers(); track o.code) {
+                <li><span><strong>{{ o.code }}</strong><small>{{ o.percent }}% off, up to {{ o.maxDiscountPaise | rupees }}, on {{ o.minItemsPaise | rupees }} or more{{ o.firstOrderOnly ? ', first order only' : '' }}</small></span>
+                  <span class="tag" [class.good]="o.active">{{ o.active ? 'Active' : 'Stopped' }}</span>
+                  <button (click)="saveOffer(o, !o.active)">{{ o.active ? 'Stop' : 'Start' }}</button></li>
+              } @empty { <li>No offers yet.</li> }
+            </ul>
+            <form class="card" ngNativeValidate (ngSubmit)="addOffer()">
+              <h2>New offer</h2>
+              <label>Code <input name="code" required pattern="[A-Za-z0-9]{3,20}" title="3 to 20 letters or numbers" [(ngModel)]="code"></label>
+              <label>Percent off <input name="percent" type="number" required min="1" max="100" [(ngModel)]="percent"></label>
+              <label>Largest discount in rupees <input name="max" type="number" required min="1" [(ngModel)]="most"></label>
+              <label>Smallest food total in rupees <input name="min" type="number" required min="0" [(ngModel)]="least"></label>
+              <label class="check"><input name="first" type="checkbox" [(ngModel)]="first"> First order only</label>
+              <button class="primary">Add offer</button>
+            </form>
+          </div>
+        }
         @case ('payments') {
           @if (totals(); as t) {
             <dl class="figures">
@@ -98,7 +119,7 @@ export class Admin {
   protected readonly roles = { CUSTOMER: 'Customer', RESTAURANT: 'Restaurant', PARTNER: 'Delivery partner', ADMIN: 'Admin' };
   protected readonly tabs: { id: Tab; label: string }[] = [
     { id: 'orders', label: 'Orders' }, { id: 'restaurants', label: 'Restaurants' }, { id: 'users', label: 'Users' },
-    { id: 'payments', label: 'Payments' }, { id: 'messages', label: 'Failed messages' },
+    { id: 'offers', label: 'Offers' }, { id: 'payments', label: 'Payments' }, { id: 'messages', label: 'Failed messages' },
   ];
   protected readonly tab = signal<Tab>('orders');
   protected readonly error = signal('');
@@ -108,6 +129,12 @@ export class Admin {
   protected readonly users = signal<User[]>([]);
   protected readonly ledger = signal<LedgerEntry[]>([]);
   protected readonly totals = signal<LedgerTotals | null>(null);
+  protected readonly offers = signal<Offer[]>([]);
+  protected readonly code = signal('');
+  protected readonly percent = signal(20);
+  protected readonly most = signal(100);
+  protected readonly least = signal(200);
+  protected readonly first = signal(false);
   protected readonly letters = signal<DeadLetter[]>([]);
   protected readonly active = computed(() => {
     const c = this.counts();
@@ -138,6 +165,7 @@ export class Admin {
         }
         case 'restaurants': this.restaurants.set(await this.api.get<Restaurant[]>('/restaurants/admin/all')); break;
         case 'users': this.users.set(await this.api.get<User[]>('/users')); break;
+        case 'offers': this.offers.set(await this.api.get<Offer[]>('/orders/admin/offers')); break;
         case 'payments': {
           const [ledger, totals] = await Promise.all([
             this.api.get<LedgerEntry[]>('/payments/ledger'), this.api.get<LedgerTotals>('/payments/totals'),
@@ -151,6 +179,18 @@ export class Admin {
     } catch (e) {
       this.error.set(problem(e));
     }
+  }
+
+  protected saveOffer(offer: Offer, active: boolean) {
+    return this.act('/orders/admin/offers', { ...offer, active });
+  }
+
+  protected async addOffer() {
+    await this.saveOffer({
+      code: this.code().trim().toUpperCase(), percent: this.percent(), maxDiscountPaise: Math.round(this.most() * 100),
+      minItemsPaise: Math.round(this.least() * 100), firstOrderOnly: this.first(), active: true,
+    }, true);
+    if (!this.error()) this.code.set('');
   }
 
   protected async act(path: string, body: unknown = {}) {

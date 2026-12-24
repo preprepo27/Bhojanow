@@ -39,8 +39,8 @@ Every service except the gateway has its own PostgreSQL database and login.
 | Service | Main tables |
 |---|---|
 | User | users, refresh_tokens |
-| Restaurant | restaurants, menu_items, restaurant_orders |
-| Order | orders, order_items, order_status_history |
+| Restaurant | restaurants, menu_items, restaurant_orders, restaurant_order_lines, reviews, favourites |
+| Order | orders, order_items, order_status_history, offers, offer_uses, order_ratings |
 | Payment | payments, ledger_entries |
 | Delivery | deliveries |
 | Notification | notifications, dead_letters |

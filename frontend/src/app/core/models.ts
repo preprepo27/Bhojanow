@@ -4,13 +4,31 @@ export type OrderStatus = 'CREATED' | 'PAID' | 'ACCEPTED' | 'READY' | 'PICKED_UP
 export interface User { id: string; name: string; email: string; role: Role; enabled: boolean }
 export interface SessionData { accessToken: string; refreshToken: string; user: User }
 
-export interface Restaurant { id: string; name: string; cuisine: string; area: string; open: boolean; approved: boolean }
-export interface MenuItem { id: string; name: string; description: string; pricePaise: number; veg: boolean; available: boolean }
+export interface Restaurant {
+  id: string; name: string; cuisine: string; area: string; open: boolean; approved: boolean;
+  prepMinutes: number; etaMinutes: number; rating: number; ratingCount: number; fromPaise: number; pureVeg: boolean;
+}
+export interface MenuItem {
+  id: string; name: string; description: string; category: string; pricePaise: number; veg: boolean;
+  available: boolean; sold: number;
+}
+export interface Dish {
+  id: string; name: string; pricePaise: number; veg: boolean; sold: number; restaurantId: string; restaurantName: string;
+}
+export interface Review { stars: number; comment: string; customerName: string; createdAt: string }
+export interface Offer {
+  code: string; percent: number; maxDiscountPaise: number; minItemsPaise: number; firstOrderOnly: boolean; active: boolean;
+}
+export interface Bill {
+  itemsPaise: number; discountPaise: number; deliveryFeePaise: number; totalPaise: number;
+  offerCode: string | null; offerProblem: string | null; etaMinutes: number;
+}
 export interface Menu { restaurant: Restaurant; items: MenuItem[] }
 
 export interface OrderSummary {
   id: string; restaurantId: string; restaurantName: string; status: OrderStatus; refundStatus: 'NONE' | 'PENDING' | 'DONE';
-  itemsPaise: number; deliveryFeePaise: number; totalPaise: number; address: string;
+  itemsPaise: number; discountPaise: number; offerCode: string | null; deliveryFeePaise: number; totalPaise: number;
+  address: string; etaMinutes: number; stars: number | null;
   partnerName: string | null; cancelReason: string | null; needsAttention: boolean; createdAt: string;
 }
 export interface OrderDetail {
@@ -19,7 +37,8 @@ export interface OrderDetail {
   history: { status: OrderStatus; at: string }[];
 }
 export interface NewOrder {
-  restaurantId: string; address: string; paymentMethod: string; items: { itemId: string; quantity: number }[];
+  restaurantId: string; address: string; paymentMethod: string; offerCode: string | null;
+  items: { itemId: string; quantity: number }[];
 }
 
 export interface Ticket { orderId: string; status: string; items: string; totalPaise: number; createdAt: string }

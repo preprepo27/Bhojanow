@@ -28,11 +28,12 @@ import org.springframework.web.server.ResponseStatusException;
 @PreAuthorize("hasRole('RESTAURANT')")
 public class OwnerController {
   public record Profile(@NotBlank @Size(max = 80) String name, @NotBlank @Size(max = 60) String cuisine,
-      @NotBlank @Size(max = 80) String area) {}
+      @NotBlank @Size(max = 80) String area, @Min(5) @Max(90) int prepMinutes) {}
 
   public record Open(boolean open) {}
 
   public record Item(@NotBlank @Size(max = 80) String name, @NotNull @Size(max = 300) String description,
+      @NotBlank @Size(max = 40) String category,
       @Min(100) @Max(1_000_000) long pricePaise, boolean veg, boolean available) {}
 
   private final JdbcClient jdbc;
@@ -51,10 +52,12 @@ public class OwnerController {
   @PutMapping
   public Catalog.Menu save(@AuthenticationPrincipal Jwt user, @Valid @RequestBody Profile p) {
     jdbc.sql("""
-            INSERT INTO restaurants (id, owner_id, name, cuisine, area) VALUES (:id, :owner, :name, :cuisine, :area)
-            ON CONFLICT (owner_id) DO UPDATE SET name = excluded.name, cuisine = excluded.cuisine, area = excluded.area""")
+            INSERT INTO restaurants (id, owner_id, name, cuisine, area, prep_minutes)
+            VALUES (:id, :owner, :name, :cuisine, :area, :prep)
+            ON CONFLICT (owner_id) DO UPDATE SET name = excluded.name, cuisine = excluded.cuisine, area = excluded.area,
+              prep_minutes = excluded.prep_minutes""")
         .param("id", UUID.randomUUID()).param("owner", UUID.fromString(user.getSubject()))
-        .param("name", p.name()).param("cuisine", p.cuisine()).param("area", p.area()).update();
+        .param("name", p.name()).param("cuisine", p.cuisine()).param("area", p.area()).param("prep", p.prepMinutes()).update();
     return changed(user);
   }
 
@@ -68,10 +71,10 @@ public class OwnerController {
   @PostMapping("/menu")
   public Catalog.Menu addItem(@AuthenticationPrincipal Jwt user, @Valid @RequestBody Item i) {
     jdbc.sql("""
-            INSERT INTO menu_items (id, restaurant_id, name, description, price_paise, veg, available)
-            VALUES (:id, :restaurant, :name, :description, :price, :veg, :available)""")
+            INSERT INTO menu_items (id, restaurant_id, name, description, category, price_paise, veg, available)
+            VALUES (:id, :restaurant, :name, :description, :category, :price, :veg, :available)""")
         .param("id", UUID.randomUUID()).param("restaurant", restaurantOf(user))
-        .param("name", i.name()).param("description", i.description()).param("price", i.pricePaise())
+        .param("name", i.name()).param("description", i.description()).param("category", i.category().trim()).param("price", i.pricePaise())
         .param("veg", i.veg()).param("available", i.available()).update();
     return changed(user);
   }
@@ -80,11 +83,11 @@ public class OwnerController {
   public Catalog.Menu updateItem(@AuthenticationPrincipal Jwt user, @PathVariable UUID itemId,
       @Valid @RequestBody Item i) {
     int updated = jdbc.sql("""
-            UPDATE menu_items SET name = :name, description = :description, price_paise = :price,
+            UPDATE menu_items SET name = :name, description = :description, category = :category, price_paise = :price,
               veg = :veg, available = :available
             WHERE id = :id AND restaurant_id = :restaurant""")
         .param("id", itemId).param("restaurant", restaurantOf(user))
-        .param("name", i.name()).param("description", i.description()).param("price", i.pricePaise())
+        .param("name", i.name()).param("description", i.description()).param("category", i.category().trim()).param("price", i.pricePaise())
         .param("veg", i.veg()).param("available", i.available()).update();
     if (updated == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Menu item not found.");

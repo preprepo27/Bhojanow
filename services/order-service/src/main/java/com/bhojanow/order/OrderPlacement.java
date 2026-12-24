@@ -22,7 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderPlacement {
   public record Pick(UUID itemId, int quantity) {}
 
-  public record Request(UUID restaurantId, String address, String paymentMethod, List<Pick> items) {}
+  public record Request(UUID restaurantId, String address, String paymentMethod, String offerCode,
+      List<Pick> items) {}
+
+  /** What the customer will pay. offerProblem says why a code gave no discount. */
+  public record Bill(long itemsPaise, long discountPaise, long deliveryFeePaise, long totalPaise, String offerCode,
+      String offerProblem, int etaMinutes) {}
 
   record Existing(UUID id, String requestHash) {}
 
@@ -32,14 +37,17 @@ public class OrderPlacement {
   private final TransactionTemplate transaction;
   private final MenuClient menus;
   private final Outbox outbox;
+  private final Offers offers;
   private final long timeoutSeconds;
 
   public OrderPlacement(JdbcClient jdbc, TransactionTemplate transaction, MenuClient menus, Outbox outbox,
+      Offers offers,
       @Value("${bhojanow.answer-timeout-seconds}") long timeoutSeconds) {
     this.jdbc = jdbc;
     this.transaction = transaction;
     this.menus = menus;
     this.outbox = outbox;
+    this.offers = offers;
     this.timeoutSeconds = timeoutSeconds;
   }
 
@@ -56,6 +64,22 @@ public class OrderPlacement {
     return transaction.execute(status -> save(customerId, key, hash, request, menu.restaurant(), lines));
   }
 
+  /** The same sums as a real order, so the checkout page never has to guess. */
+  public Bill quote(UUID customerId, UUID restaurantId, List<Pick> items, String offerCode) {
+    var menu = menus.menu(restaurantId);
+    return bill(customerId, price(menu, items), offerCode, menu.restaurant().etaMinutes());
+  }
+
+  private Bill bill(UUID customerId, List<Orders.Line> lines, String offerCode, int etaMinutes) {
+    long items = lines.stream().mapToLong(l -> l.pricePaise() * l.quantity()).sum();
+    if (offerCode == null || offerCode.isBlank()) {
+      return new Bill(items, 0, DELIVERY_FEE_PAISE, items + DELIVERY_FEE_PAISE, null, null, etaMinutes);
+    }
+    var offer = offers.check(customerId, offerCode, items);
+    return new Bill(items, offer.discountPaise(), DELIVERY_FEE_PAISE, items - offer.discountPaise() + DELIVERY_FEE_PAISE,
+        Offers.normal(offerCode), offer.problem(), etaMinutes);
+  }
+
   /** Prices come from the menu. The browser is never trusted to send them. */
   static List<Orders.Line> price(MenuClient.Menu menu, List<Pick> picks) {
     if (!menu.restaurant().open()) {
@@ -69,7 +93,7 @@ public class OrderPlacement {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
             (item == null ? "An item in your cart" : item.name()) + " is no longer available.");
       }
-      lines.add(new Orders.Line(item.name(), item.pricePaise(), pick.quantity()));
+      lines.add(new Orders.Line(item.id(), item.name(), item.pricePaise(), pick.quantity()));
     }
     return lines;
   }
@@ -77,18 +101,26 @@ public class OrderPlacement {
   private UUID save(UUID customerId, String key, String hash, Request request, MenuClient.Restaurant restaurant,
       List<Orders.Line> lines) {
     var id = UUID.randomUUID();
-    long items = lines.stream().mapToLong(l -> l.pricePaise() * l.quantity()).sum();
-    long total = items + DELIVERY_FEE_PAISE;
+    var repeat = earlier(customerId, key, hash);
+    if (repeat.isPresent()) {
+      return repeat.get(); // Checked again here, or a repeat would be told its own offer is already used.
+    }
+    var bill = bill(customerId, lines, request.offerCode(), restaurant.etaMinutes());
+    if (bill.offerProblem() != null) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, bill.offerProblem());
+    }
     int added = jdbc.sql("""
             INSERT INTO orders (id, customer_id, restaurant_id, restaurant_name, status, payment_method, address,
-              items_paise, delivery_fee_paise, total_paise, idempotency_key, request_hash, deadline_at)
+              items_paise, discount_paise, offer_code, delivery_fee_paise, total_paise, eta_minutes, idempotency_key,
+              request_hash, deadline_at)
             VALUES (:id, :customer, :restaurant, :restaurantName, 'CREATED', :method, :address,
-              :items, :fee, :total, :key, :hash, now() + make_interval(secs => :timeout))
+              :items, :discount, :offer, :fee, :total, :eta, :key, :hash, now() + make_interval(secs => :timeout))
             ON CONFLICT (customer_id, idempotency_key) DO NOTHING""")
         .param("id", id).param("customer", customerId).param("restaurant", restaurant.id())
         .param("restaurantName", restaurant.name()).param("method", request.paymentMethod())
-        .param("address", request.address()).param("items", items).param("fee", DELIVERY_FEE_PAISE)
-        .param("total", total).param("key", key).param("hash", hash).param("timeout", timeoutSeconds)
+        .param("address", request.address()).param("items", bill.itemsPaise()).param("discount", bill.discountPaise())
+        .param("offer", bill.offerCode()).param("fee", bill.deliveryFeePaise()).param("eta", bill.etaMinutes())
+        .param("total", bill.totalPaise()).param("key", key).param("hash", hash).param("timeout", timeoutSeconds)
         .update();
     if (added == 0) {
       // Another tap got here first and has committed by now.
@@ -97,15 +129,18 @@ public class OrderPlacement {
     for (int i = 0; i < lines.size(); i++) {
       var line = lines.get(i);
       jdbc.sql("""
-              INSERT INTO order_items (order_id, line, name, price_paise, quantity)
-              VALUES (:order, :line, :name, :price, :quantity)""")
-          .param("order", id).param("line", i + 1).param("name", line.name())
+              INSERT INTO order_items (order_id, line, item_id, name, price_paise, quantity)
+              VALUES (:order, :line, :item, :name, :price, :quantity)""")
+          .param("order", id).param("line", i + 1).param("item", line.itemId()).param("name", line.name())
           .param("price", line.pricePaise()).param("quantity", line.quantity()).update();
+    }
+    if (bill.offerCode() != null) {
+      offers.redeem(bill.offerCode(), customerId, id);
     }
     jdbc.sql("INSERT INTO order_status_history (order_id, status) VALUES (:order, 'CREATED')")
         .param("order", id).update();
     outbox.add("payment.charge", id,
-        Map.of("customerId", customerId, "amountPaise", total, "method", request.paymentMethod()));
+        Map.of("customerId", customerId, "amountPaise", bill.totalPaise(), "method", request.paymentMethod()));
     return id;
   }
 

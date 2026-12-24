@@ -1,14 +1,13 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, problem } from '../core/api';
 import { Cart, CartLine } from '../core/cart';
-import { NewOrder, OrderDetail } from '../core/models';
+import { Bill, NewOrder, Offer, OrderDetail } from '../core/models';
 import { picture } from '../core/picture';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 const ADDRESSES = 'bhojanow.addresses';
-const DELIVERY_FEE_PAISE = 3000; // For display. The order service decides the real fee.
 
 @Component({
   selector: 'app-checkout',
@@ -50,13 +49,25 @@ const DELIVERY_FEE_PAISE = 3000; // For display. The order service decides the r
                   <strong>{{ m.name }}</strong><small>{{ m.note }}</small></button>
               }
             </fieldset>
-            <dl>
-              <div><dt>Food</dt><dd>{{ cart.itemsPaise() | rupees }}</dd></div>
-              <div><dt>Delivery</dt><dd>{{ fee | rupees }}</dd></div>
-              <div class="sum"><dt>Total</dt><dd>{{ cart.itemsPaise() + fee | rupees }}</dd></div>
-            </dl>
+            <div class="offer-box">
+              <strong>Offers</strong>
+              @for (o of offers(); track o.code) {
+                <button type="button" [class.on]="offer() === o.code" [attr.aria-pressed]="offer() === o.code" (click)="pick(o.code)">
+                  <b>{{ o.code }}</b><small>{{ o.percent }}% off, up to {{ o.maxDiscountPaise | rupees }}</small></button>
+              }
+              @if (bill()?.offerProblem) { <p class="error" role="status">{{ bill()?.offerProblem }}</p> }
+            </div>
+            @if (bill(); as b) {
+              <dl>
+                <div><dt>Food</dt><dd>{{ b.itemsPaise | rupees }}</dd></div>
+                @if (b.discountPaise) { <div class="saving"><dt>{{ b.offerCode }}</dt><dd>− {{ b.discountPaise | rupees }}</dd></div> }
+                <div><dt>Delivery</dt><dd>{{ b.deliveryFeePaise | rupees }}</dd></div>
+                <div class="sum"><dt>Total</dt><dd>{{ b.totalPaise | rupees }}</dd></div>
+              </dl>
+              <p>Arrives in about {{ b.etaMinutes }} minutes{{ b.discountPaise ? '. You save on this order.' : '.' }}</p>
+            }
             @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-            <button class="primary" [disabled]="busy() || !address().trim()">@if (busy()) { Placing your order } @else { Place order, {{ cart.itemsPaise() + fee | rupees }} }</button>
+            <button class="primary" [disabled]="busy() || !address().trim() || !bill()">@if (busy()) { Placing your order } @else { @if (bill(); as b) { Place order, {{ b.totalPaise | rupees }} } @else { Place order } }</button>
             <small>No real money moves in this project.</small>
           </form>
         </div>
@@ -72,7 +83,11 @@ export class Checkout {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   protected readonly cart = inject(Cart);
-  protected readonly fee = DELIVERY_FEE_PAISE;
+  protected readonly offers = signal<Offer[]>([]);
+  protected readonly offer = signal(sessionStorage.getItem('bhojanow.offer') ?? '');
+  /** From the order service, so the total shown is the total charged. */
+  protected readonly bill = signal<Bill | null>(null);
+  private asked = 0;
   protected readonly picture = picture;
   protected readonly methods = [
     { id: 'UPI', name: 'UPI', note: 'Simulated' },
@@ -86,6 +101,38 @@ export class Checkout {
   protected readonly error = signal('');
   private attempt = { key: '', body: '' };
 
+  constructor() {
+    void this.api.get<Offer[]>('/orders/offers').then((offers) => this.offers.set(offers)).catch(() => undefined);
+    effect(() => {
+      const restaurant = this.cart.restaurant();
+      const lines = this.cart.lines();
+      const offer = this.offer();
+      if (restaurant) untracked(() => void this.price(restaurant.id, lines, offer));
+    });
+  }
+
+  private async price(restaurantId: string, lines: CartLine[], offerCode: string) {
+    const mine = ++this.asked; // Taps can overtake each other; only the newest answer counts.
+    try {
+      const items = lines.map((l) => ({ itemId: l.item.id, quantity: l.quantity }));
+      const bill = await this.api.post<Bill>('/orders/quote', { restaurantId, offerCode: offerCode || null, items });
+      if (mine === this.asked) {
+        this.bill.set(bill);
+        this.error.set('');
+      }
+    } catch (e) {
+      if (mine === this.asked) {
+        this.bill.set(null);
+        this.error.set(problem(e));
+      }
+    }
+  }
+
+  protected pick(code: string) {
+    this.offer.set(this.offer() === code ? '' : code);
+    sessionStorage.setItem('bhojanow.offer', this.offer());
+  }
+
   protected change(line: CartLine, by: number) {
     this.cart.change(this.cart.restaurant()!, line.item, by);
   }
@@ -97,6 +144,7 @@ export class Checkout {
       restaurantId: restaurant.id,
       address: this.address().trim(),
       paymentMethod: this.method(),
+      offerCode: this.bill()?.discountPaise ? this.offer() : null,
       items: this.cart.lines().map((l) => ({ itemId: l.item.id, quantity: l.quantity })),
     };
     // If the answer was lost and the customer tries again unchanged, the same key finds the first order.
@@ -107,6 +155,7 @@ export class Checkout {
     try {
       const placed = await this.api.post<OrderDetail>('/orders', order, { 'Idempotency-Key': this.attempt.key });
       this.cart.clear();
+      sessionStorage.removeItem('bhojanow.offer');
       localStorage.setItem(ADDRESSES,
         JSON.stringify([order.address, ...this.saved().filter((a) => a !== order.address)].slice(0, 3)));
       await this.router.navigate(['/orders', placed.order.id]);

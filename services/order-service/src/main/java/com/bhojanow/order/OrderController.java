@@ -31,16 +31,29 @@ public class OrderController {
   // TEST_DECLINE lets a demo show a failed payment.
   public record NewOrder(@NotNull UUID restaurantId, @NotBlank @Size(max = 300) String address,
       @NotBlank @Pattern(regexp = "UPI|CARD|TEST_DECLINE") String paymentMethod,
+      @Size(max = 20) String offerCode, @NotEmpty @Size(max = 30) List<@Valid @NotNull Item> items) {}
+
+  public record Quote(@NotNull UUID restaurantId, @Size(max = 20) String offerCode,
       @NotEmpty @Size(max = 30) List<@Valid @NotNull Item> items) {}
+
+  public record Rating(@Min(1) @Max(5) int stars, @NotNull @Size(max = 500) String comment) {}
+
+  public record NewOffer(@NotBlank @Pattern(regexp = "[A-Z0-9]{3,20}") String code, @Min(1) @Max(100) int percent,
+      @Min(100) long maxDiscountPaise, @Min(0) long minItemsPaise, boolean firstOrderOnly, boolean active) {}
 
   private final OrderPlacement placement;
   private final OrderSaga saga;
   private final Orders orders;
+  private final Offers offers;
+  private final OrderRatings ratings;
 
-  public OrderController(OrderPlacement placement, OrderSaga saga, Orders orders) {
+  public OrderController(OrderPlacement placement, OrderSaga saga, Orders orders, Offers offers,
+      OrderRatings ratings) {
     this.placement = placement;
     this.saga = saga;
     this.orders = orders;
+    this.offers = offers;
+    this.ratings = ratings;
   }
 
   @PostMapping
@@ -50,10 +63,40 @@ public class OrderController {
     if (key.isBlank() || key.length() > 64) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key must be 1 to 64 characters.");
     }
-    var picks = body.items().stream().map(i -> new OrderPlacement.Pick(i.itemId(), i.quantity())).toList();
     var id = placement.place(id(user), key,
-        new OrderPlacement.Request(body.restaurantId(), body.address(), body.paymentMethod(), picks));
+        new OrderPlacement.Request(body.restaurantId(), body.address(), body.paymentMethod(), body.offerCode(),
+            picks(body.items())));
     return orders.detail(id).orElseThrow();
+  }
+
+  @PostMapping("/quote")
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public OrderPlacement.Bill quote(@AuthenticationPrincipal Jwt user, @Valid @RequestBody Quote body) {
+    return placement.quote(id(user), body.restaurantId(), picks(body.items()), body.offerCode());
+  }
+
+  @PostMapping("/{id}/rating")
+  @PreAuthorize("hasRole('CUSTOMER')")
+  public void rate(@AuthenticationPrincipal Jwt user, @PathVariable UUID id, @Valid @RequestBody Rating body) {
+    ratings.rate(id, id(user), user.getClaimAsString("name"), body.stars(), body.comment());
+  }
+
+  /** Open to visitors who haven't logged in. */
+  @GetMapping("/offers")
+  public List<Offers.Offer> offers() {
+    return offers.active();
+  }
+
+  @GetMapping("/admin/offers")
+  @PreAuthorize("hasRole('ADMIN')")
+  public List<Offers.Offer> allOffers() {
+    return offers.all();
+  }
+
+  @PostMapping("/admin/offers")
+  @PreAuthorize("hasRole('ADMIN')")
+  public void saveOffer(@Valid @RequestBody NewOffer o) {
+    offers.save(new Offers.Offer(o.code(), o.percent(), o.maxDiscountPaise(), o.minItemsPaise(), o.firstOrderOnly(), o.active()));
   }
 
   @GetMapping
@@ -93,6 +136,10 @@ public class OrderController {
   @PreAuthorize("hasRole('ADMIN')")
   public void cancelAny(@PathVariable UUID id) {
     saga.cancelByAdmin(id);
+  }
+
+  private static List<OrderPlacement.Pick> picks(List<Item> items) {
+    return items.stream().map(i -> new OrderPlacement.Pick(i.itemId(), i.quantity())).toList();
   }
 
   private static UUID id(Jwt user) {

@@ -19,18 +19,22 @@ const buyer = customer.accessToken;
 
 // Restaurant setup
 const { restaurant } = await ok('PUT', '/api/restaurants/mine',
-  { token: owner, body: { name: `Test kitchen ${run}`, cuisine: 'Test', area: 'Test' } });
+  { token: owner, body: { name: `Test kitchen ${run}`, cuisine: 'Test', area: 'Test', prepMinutes: 10 } });
 const { items: [dosa] } = await ok('POST', '/api/restaurants/mine/menu',
-  { token: owner, body: { name: 'Dosa', description: '', pricePaise: 10_000, veg: true, available: true } });
+  { token: owner, body: { name: 'Dosa', description: '', category: 'Tiffin', pricePaise: 10_000, veg: true, available: true } });
 await ok('POST', '/api/restaurants/mine/open', { token: owner, body: { open: true } });
 assert.equal((await call('GET', `/api/restaurants/${restaurant.id}`)).status, 404);
 await ok('POST', `/api/restaurants/admin/${restaurant.id}/approval`, { token: admin, body: { approved: true } });
 assert.equal((await ok('GET', `/api/restaurants?q=${run}`)).length, 1);
 step('a restaurant appears only after approval');
 
-const order = (key, method = 'UPI', quantity = 2) => call('POST', '/api/orders', {
+const offer = `T${run.toUpperCase()}`;
+await ok('POST', '/api/orders/admin/offers', { token: admin,
+  body: { code: offer, percent: 50, maxDiscountPaise: 8_000, minItemsPaise: 15_000, firstOrderOnly: false, active: true } });
+
+const order = (key, method = 'UPI', quantity = 2, offerCode = null) => call('POST', '/api/orders', {
   token: buyer, headers: { 'Idempotency-Key': key },
-  body: { restaurantId: restaurant.id, address: '1 Test Street', paymentMethod: method, items: [{ itemId: dosa.id, quantity }] },
+  body: { restaurantId: restaurant.id, address: '1 Test Street', paymentMethod: method, offerCode, items: [{ itemId: dosa.id, quantity }] },
 });
 const view = (id) => ok('GET', `/api/orders/${id}`, { token: buyer });
 const reaches = (id, status) => until(`order to be ${status}`, async () => (await view(id)).order.status === status);
@@ -76,6 +80,51 @@ assert.equal((await ok('GET', '/api/deliveries/earnings', { token: winner })).to
 await until('five notifications', async () =>
   (await ok('GET', '/api/notifications', { token: buyer })).filter((n) => n.orderId === id).length === 5);
 step('the order is delivered, the partner is paid and the customer is told at each step');
+
+// Ratings
+const rate = (stars, token = buyer) => call('POST', `/api/orders/${id}/rating`, { token, body: { stars, comment: 'Crisp!' } });
+assert.equal((await rate(5, stranger.accessToken)).status, 409);
+assert.deepEqual((await Promise.all([rate(4), rate(4)])).map((r) => r.status).sort(), [200, 409]);
+const rated = await until('the rating to show', async () => {
+  const [found] = await ok('GET', `/api/restaurants?q=${run}`);
+  return found.ratingCount === 1 && found;
+});
+assert.deepEqual([rated.rating, rated.pureVeg, rated.etaMinutes, rated.fromPaise], [4, true, 25, 10_000]);
+assert.equal((await ok('GET', `/api/restaurants/${restaurant.id}/reviews`))[0].comment, 'Crisp!');
+const { items: [sold] } = await ok('GET', '/api/restaurants/mine', { token: owner });
+assert.equal(sold.sold, 2);
+step('a delivered order can be rated once, and the restaurant shows the rating and what sold');
+
+// Favourites
+await ok('POST', `/api/restaurants/${restaurant.id}/favourite`, { token: buyer });
+await ok('POST', `/api/restaurants/${restaurant.id}/favourite`, { token: buyer });
+assert.deepEqual(await ok('GET', '/api/restaurants/favourites', { token: buyer }), [restaurant.id]);
+await ok('DELETE', `/api/restaurants/${restaurant.id}/favourite`, { token: buyer });
+assert.deepEqual(await ok('GET', '/api/restaurants/favourites', { token: buyer }), []);
+step('favourites can be added and removed');
+
+// Offers
+const quote = (quantity, offerCode) => ok('POST', '/api/orders/quote',
+  { token: buyer, body: { restaurantId: restaurant.id, offerCode, items: [{ itemId: dosa.id, quantity }] } });
+assert.equal((await quote(1, offer)).discountPaise, 0);
+assert.match((await quote(1, offer)).offerProblem, /50 more/);
+assert.deepEqual([(await quote(2, offer.toLowerCase())).discountPaise, (await quote(2, offer)).totalPaise], [8_000, 15_000]);
+assert.ok((await ok('GET', '/api/orders/offers')).some((o) => o.code === offer));
+const both = await Promise.all([order(randomUUID(), 'UPI', 2, offer), order(randomUUID(), 'UPI', 2, offer)]);
+assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], JSON.stringify(both.map((r) => r.data)));
+const saved = both.find((r) => r.status === 200).data.order;
+assert.equal(saved.totalPaise, 15_000);
+assert.match((await quote(2, offer)).offerProblem, /already used/);
+await kitchen(saved.id, 'reject');
+await until('the refund', async () => (await view(saved.id)).order.refundStatus === 'DONE');
+assert.equal((await quote(2, offer)).discountPaise, 8_000);
+const keyed = randomUUID();
+const twice = await Promise.all([order(keyed, 'UPI', 2, offer), order(keyed, 'UPI', 2, offer)]);
+assert.deepEqual(twice.map((r) => r.status), [200, 200], JSON.stringify(twice.map((r) => r.data)));
+await ok('POST', '/api/orders/admin/offers', { token: admin,
+  body: { code: offer, percent: 50, maxDiscountPaise: 8_000, minItemsPaise: 15_000, firstOrderOnly: false, active: false } });
+assert.equal((await quote(2, offer)).discountPaise, 0);
+step('an offer works once per customer, even at the same moment, and a cancelled order gives it back');
 
 // Declined payment
 const declined = (await order(randomUUID(), 'TEST_DECLINE')).data.order.id;
