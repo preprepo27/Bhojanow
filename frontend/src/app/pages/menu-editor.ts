@@ -1,0 +1,144 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Api, problem } from '../core/api';
+import { Menu, MenuItem } from '../core/models';
+import { RupeesPipe } from '../core/rupees.pipe';
+
+@Component({
+  selector: 'app-menu-editor',
+  imports: [FormsModule, RupeesPipe],
+  template: `
+    <section class="wrap page">
+      <h1>{{ menu()?.restaurant?.name ?? 'Set up your restaurant' }}</h1>
+      @if (menu(); as m) {
+        @if (!m.restaurant.approved) { <p class="notice">Waiting for an admin to approve you. Customers can't see you yet.</p> }
+        <p>
+          <span class="tag" [class.good]="m.restaurant.open">{{ m.restaurant.open ? 'Open for orders' : 'Closed' }}</span>
+          <button (click)="save('post', '/open', { open: !m.restaurant.open })">{{ m.restaurant.open ? 'Close for now' : 'Open for orders' }}</button>
+        </p>
+      }
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <div class="columns">
+        <div>
+          @if (menu(); as m) {
+            <ul class="menu">
+              @for (i of m.items; track i.id) {
+                <li [class.closed]="!i.available">
+                  <div><h2><span class="diet" [class.veg]="i.veg" role="img" [attr.aria-label]="i.veg ? 'Vegetarian' : 'Non-vegetarian'"></span>{{ i.name }}</h2><p>{{ i.description }}</p></div>
+                  <strong>{{ i.pricePaise | rupees }}</strong>
+                  <span class="actions">
+                    <button (click)="toggle(i)">{{ i.available ? 'Mark sold out' : 'Back in stock' }}</button>
+                    <button (click)="edit(i)">Edit</button>
+                    <button (click)="remove(i)">Delete</button>
+                  </span>
+                </li>
+              } @empty { <li>Your menu is empty. Add the first dish.</li> }
+            </ul>
+          }
+        </div>
+        <div class="stack">
+          @if (menu()) {
+            <form class="card" ngNativeValidate (ngSubmit)="saveItem()">
+              <h2>{{ editing() ? 'Edit dish' : 'Add a dish' }}</h2>
+              <label>Name <input name="name" required maxlength="80" [(ngModel)]="name"></label>
+              <label>Description <input name="description" maxlength="300" [(ngModel)]="description"></label>
+              <label>Price in rupees <input name="price" type="number" required min="1" max="10000" step="0.5" [(ngModel)]="rupees"></label>
+              <label class="check"><input name="veg" type="checkbox" [(ngModel)]="veg"> Vegetarian</label>
+              <button class="primary">{{ editing() ? 'Save dish' : 'Add dish' }}</button>
+              @if (editing()) { <button type="button" (click)="reset()">Cancel</button> }
+            </form>
+          }
+          <form class="card" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area() })">
+            <h2>Restaurant details</h2>
+            <label>Name <input name="place" required maxlength="80" [(ngModel)]="place"></label>
+            <label>Cuisine <input name="cuisine" required maxlength="60" [(ngModel)]="cuisine"></label>
+            <label>Area <input name="area" required maxlength="80" [(ngModel)]="area"></label>
+            <button [class.primary]="!menu()">Save details</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  `,
+})
+export class MenuEditor {
+  private readonly api = inject(Api);
+  protected readonly menu = signal<Menu | null>(null);
+  protected readonly error = signal('');
+  protected readonly editing = signal<MenuItem | null>(null);
+  protected readonly name = signal('');
+  protected readonly description = signal('');
+  protected readonly rupees = signal<number | null>(null);
+  protected readonly veg = signal(true);
+  protected readonly place = signal('');
+  protected readonly cuisine = signal('');
+  protected readonly area = signal('');
+
+  constructor() {
+    void this.load();
+  }
+
+  private async load() {
+    try {
+      const menu = await this.api.get<Menu>('/restaurants/mine');
+      this.menu.set(menu);
+      this.place.set(menu.restaurant.name);
+      this.cuisine.set(menu.restaurant.cuisine);
+      this.area.set(menu.restaurant.area);
+    } catch (e) {
+      // 404 only means the owner hasn't set up a restaurant yet.
+      if (!(e instanceof HttpErrorResponse && e.status === 404)) this.error.set(problem(e));
+    }
+  }
+
+  protected async save(method: 'post' | 'put', path: string, body: unknown): Promise<boolean> {
+    this.error.set('');
+    try {
+      this.menu.set(await this.api[method]<Menu>('/restaurants/mine' + path, body));
+      return true;
+    } catch (e) {
+      this.error.set(problem(e));
+      return false;
+    }
+  }
+
+  protected async saveItem() {
+    const item = this.editing();
+    const body = {
+      name: this.name(), description: this.description(), veg: this.veg(),
+      pricePaise: Math.round((this.rupees() ?? 0) * 100), available: item?.available ?? true,
+    };
+    if (await this.save(item ? 'put' : 'post', item ? '/menu/' + item.id : '/menu', body)) this.reset();
+  }
+
+  protected toggle(item: MenuItem) {
+    const { id, ...body } = item;
+    void this.save('put', '/menu/' + id, { ...body, available: !item.available });
+  }
+
+  protected edit(item: MenuItem) {
+    this.editing.set(item);
+    this.name.set(item.name);
+    this.description.set(item.description);
+    this.rupees.set(item.pricePaise / 100);
+    this.veg.set(item.veg);
+  }
+
+  protected reset() {
+    this.editing.set(null);
+    this.name.set('');
+    this.description.set('');
+    this.rupees.set(null);
+    this.veg.set(true);
+  }
+
+  protected async remove(item: MenuItem) {
+    this.error.set('');
+    try {
+      this.menu.set(await this.api.delete<Menu>('/restaurants/mine/menu/' + item.id));
+      if (this.editing()?.id === item.id) this.reset();
+    } catch (e) {
+      this.error.set(problem(e));
+    }
+  }
+}

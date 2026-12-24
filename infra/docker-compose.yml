@@ -1,0 +1,129 @@
+name: bhojanow
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:$$PORT/actuator/health"]
+    interval: 10s
+    retries: 12
+    start_period: 60s
+
+x-environment: &environment
+  DB_HOST: postgres
+  SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?set in .env}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_USER:?set in .env}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set in .env}
+  REDIS_HOST: redis
+  USER_SERVICE_URL: http://user-service:8081
+  RESTAURANT_SERVICE_URL: http://restaurant-service:8082
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?set in .env}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set in .env}
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  user-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: user-service } }
+    environment:
+      <<: *environment
+      PORT: 8081
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      JWT_SIGNING_JWK: ${JWT_SIGNING_JWK:-}
+
+  restaurant-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: restaurant-service } }
+    environment:
+      <<: *environment
+      PORT: 8082
+
+  order-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: order-service } }
+    environment:
+      <<: *environment
+      PORT: 8083
+      ANSWER_TIMEOUT_SECONDS: ${ANSWER_TIMEOUT_SECONDS:-300}
+
+  payment-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: payment-service } }
+    environment:
+      <<: *environment
+      PORT: 8084
+
+  delivery-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: delivery-service } }
+    environment:
+      <<: *environment
+      PORT: 8085
+
+  notification-service:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: notification-service } }
+    environment:
+      <<: *environment
+      PORT: 8086
+
+  api-gateway:
+    <<: *service
+    build: { context: ../services, args: { SERVICE: api-gateway } }
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      PORT: 8080
+      REDIS_HOST: redis
+      USER_SERVICE_URL: http://user-service:8081
+      RESTAURANT_SERVICE_URL: http://restaurant-service:8082
+      ORDER_SERVICE_URL: http://order-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8084
+      DELIVERY_SERVICE_URL: http://delivery-service:8085
+      NOTIFICATION_SERVICE_URL: http://notification-service:8086
+
+  frontend:
+    restart: unless-stopped
+    build: ../frontend
+    ports: ["127.0.0.1:4200:80"]
+    depends_on:
+      api-gateway: { condition: service_healthy }
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

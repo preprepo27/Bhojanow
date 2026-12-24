@@ -1,0 +1,30 @@
+# Shared settings. Each service imports this file and sets its own port, database and queue.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${bhojanow.db}
+    username: ${bhojanow.db}
+    password: ${SERVICE_DB_PASSWORD:change-me}
+    hikari:
+      maximum-pool-size: 5
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    username: ${RABBITMQ_USER:bhojanow}
+    password: ${RABBITMQ_PASSWORD:change-me}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        prefetch: 10
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 4
+          initial-interval: 1s
+          multiplier: 3
+  mvc:
+    problemdetails:
+      enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${USER_SERVICE_URL:http://localhost:8081}/.well-known/jwks.json

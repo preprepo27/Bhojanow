@@ -1,0 +1,7 @@
+server.port: 8084
+spring:
+  application.name: payment-service
+  config.import: classpath:common.yml
+bhojanow:
+  db: payments
+  queue: payment.queue

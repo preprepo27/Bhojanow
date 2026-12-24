@@ -1,0 +1,14 @@
+server.port: 8082
+spring:
+  application.name: restaurant-service
+  config.import: classpath:common.yml
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    timeout: 500ms
+    connect-timeout: 500ms
+management.health.redis.enabled: false # The service still works without its cache.
+bhojanow:
+  db: restaurants
+  queue: restaurant.queue
+  # /internal is reachable only inside the Docker network; the gateway has no route to it.
+  public-paths: /api/restaurants/**,/internal/**

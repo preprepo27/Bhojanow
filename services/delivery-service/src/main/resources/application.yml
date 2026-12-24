@@ -1,0 +1,9 @@
+server.port: 8085
+spring:
+  application.name: delivery-service
+  config.import: classpath:common.yml
+bhojanow:
+  db: deliveries
+  queue: delivery.queue
+  # An admin is told when no partner has taken a delivery after this long.
+  unassigned-alert-seconds: ${UNASSIGNED_ALERT_SECONDS:900}

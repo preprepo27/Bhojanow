@@ -1,0 +1,11 @@
+server.port: 8081
+spring:
+  application.name: user-service
+  config.import: classpath:common.yml
+bhojanow:
+  db: users
+  public-paths: /api/auth/**,/.well-known/jwks.json
+  admin-email: ${ADMIN_EMAIL:}
+  admin-password: ${ADMIN_PASSWORD:}
+  # RSA key in JWK JSON form. Left empty, a new key is made at each start and everyone must log in again.
+  signing-jwk: ${JWT_SIGNING_JWK:}

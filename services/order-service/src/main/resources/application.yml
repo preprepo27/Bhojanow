@@ -1,0 +1,10 @@
+server.port: 8083
+spring:
+  application.name: order-service
+  config.import: classpath:common.yml
+bhojanow:
+  db: orders
+  queue: order.queue
+  restaurant-service-url: ${RESTAURANT_SERVICE_URL:http://localhost:8082}
+  # How long an order waits for the payment answer, and then for the restaurant's answer.
+  answer-timeout-seconds: ${ANSWER_TIMEOUT_SECONDS:300}
