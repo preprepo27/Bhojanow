@@ -72,7 +72,7 @@ type Tab = 'orders' | 'restaurants' | 'users' | 'offers' | 'payments' | 'message
                   <button (click)="saveOffer(o, !o.active)">{{ o.active ? 'Stop' : 'Start' }}</button></li>
               } @empty { <li>No offers yet.</li> }
             </ul>
-            <form class="card" ngNativeValidate (ngSubmit)="addOffer()">
+            <form class="panel" ngNativeValidate (ngSubmit)="addOffer()">
               <h2>New offer</h2>
               <label>Code <input name="code" required pattern="[A-Za-z0-9]{3,20}" title="3 to 20 letters or numbers" [(ngModel)]="code"></label>
               <label>Percent off <input name="percent" type="number" required min="1" max="100" [(ngModel)]="percent"></label>

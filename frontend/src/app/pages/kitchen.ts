@@ -4,7 +4,6 @@ import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Ticket } from '../core/models';
-import { picture } from '../core/picture';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
@@ -22,7 +21,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
             @for (t of column.tickets; track t.orderId) {
               <article class="ticket">
                 @for (dish of t.items.split(', '); track $index) {
-                  <h3 class="dish"><img [src]="picture(dish)" alt="" width="42" height="42">{{ dish }}</h3>
+                  <h3>{{ dish }}</h3>
                 }
                 @if (t.status === 'NEW') { <span class="tag" [class.bad]="minutes(t) >= 3">{{ minutes(t) ? 'Waiting ' + minutes(t) + ' min' : 'Just arrived' }}</span> }
                 <p>{{ t.totalPaise | rupees }}, {{ t.createdAt | date: 'h:mm a' }}</p>
@@ -57,7 +56,6 @@ import { RupeesPipe } from '../core/rupees.pipe';
 export class Kitchen {
   private readonly api = inject(Api);
   private readonly tickets = signal<Ticket[]>([]);
-  protected readonly picture = picture;
   protected readonly rejecting = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal('');

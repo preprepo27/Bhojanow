@@ -31,6 +31,7 @@ You need Docker with about 5 GB of memory free, and Node 20.6 or later for the s
 cp .env.example .env      # then change every password
 docker compose --env-file .env -f infra/docker-compose.yml up -d --build --wait
 node --env-file=.env scripts/seed.mjs    # demo accounts, restaurants and menus
+node --env-file=.env scripts/photos.mjs  # real dish photos, takes a minute or two
 ```
 
 Open http://localhost:4200. The seed script prints the accounts to log in with. The first build downloads a lot, so it takes several minutes.

@@ -2,19 +2,22 @@ export type Role = 'CUSTOMER' | 'RESTAURANT' | 'PARTNER' | 'ADMIN';
 export type OrderStatus = 'CREATED' | 'PAID' | 'ACCEPTED' | 'READY' | 'PICKED_UP' | 'DELIVERED' | 'CANCELLED';
 
 export interface User { id: string; name: string; email: string; role: Role; enabled: boolean }
-export interface SessionData { accessToken: string; refreshToken: string; user: User }
+export interface SessionData { accessToken: string; user: User }
 
 export interface Restaurant {
   id: string; name: string; cuisine: string; area: string; open: boolean; approved: boolean;
   prepMinutes: number; etaMinutes: number; rating: number; ratingCount: number; fromPaise: number; pureVeg: boolean;
+  photoId: string | null;
 }
 export interface MenuItem {
   id: string; name: string; description: string; category: string; pricePaise: number; veg: boolean;
-  available: boolean; sold: number;
+  available: boolean; sold: number; photoId: string | null;
 }
 export interface Dish {
   id: string; name: string; pricePaise: number; veg: boolean; sold: number; restaurantId: string; restaurantName: string;
+  photoId: string | null;
 }
+export interface Category { name: string; photoId: string | null }
 export interface Review { stars: number; comment: string; customerName: string; createdAt: string }
 export interface Offer {
   code: string; percent: number; maxDiscountPaise: number; minItemsPaise: number; firstOrderOnly: boolean; active: boolean;

@@ -19,7 +19,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
       }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       @if (current(); as d) {
-        <article class="card current">
+        <article class="panel current">
           <h2>{{ d.restaurantName }}</h2>
           <p>Deliver to: {{ d.address }}</p>
           @if (d.status === 'PICKED_UP') {

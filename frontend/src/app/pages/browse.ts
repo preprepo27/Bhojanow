@@ -3,8 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Favourites } from '../core/favourites';
-import { Dish, Offer, OrderSummary, Restaurant, STATUS_TEXT, isActive } from '../core/models';
-import { picture } from '../core/picture';
+import { Category, Dish, Offer, OrderSummary, Restaurant, STATUS_TEXT, isActive } from '../core/models';
+import { photo } from '../core/photo';
 import { RupeesPipe } from '../core/rupees.pipe';
 import { Session } from '../core/session';
 import { Toast } from '../core/toast';
@@ -15,105 +15,103 @@ type Sort = 'suggested' | 'rating' | 'fast' | 'price';
   selector: 'app-browse',
   imports: [FormsModule, RouterLink, RupeesPipe],
   template: `
-    <section class="hero home">
-      <div class="wrap">
-        <div>
-          <h1>What will you eat today?</h1>
-          <form role="search" ngNativeValidate (ngSubmit)="search()">
-            <input name="q" type="search" aria-label="Search by dish, restaurant or area"
-              placeholder="Dosa, biryani, Velachery" [(ngModel)]="text">
-            <button class="turmeric">Search</button>
-          </form>
-        </div>
-        <img src="food/meals.svg" alt="" width="520" height="520">
-      </div>
+    <section class="wrap intro">
+      <h1>{{ searched() ? 'Results for “' + searched() + '”' : 'Order food online' }}</h1>
+      <form role="search" ngNativeValidate (ngSubmit)="search()">
+        <input name="q" type="search" aria-label="Search by dish, restaurant or area"
+          placeholder="Search for a dish, restaurant or area" [(ngModel)]="text">
+        <button class="primary">Search</button>
+      </form>
     </section>
     @if (active(); as o) {
-      <a class="live" [routerLink]="['/orders', o.id]">
-        <span class="wrap"><img src="rider.svg" alt="" width="56" height="45">
-          <span><strong>{{ status[o.status] }}</strong> Your order from {{ o.restaurantName }}</span><b>Track order</b></span>
-      </a>
+      <div class="wrap"><a class="live" [routerLink]="['/orders', o.id]">
+        <span><strong>{{ status[o.status] }}</strong><small>Your order from {{ o.restaurantName }}</small></span><b>Track order</b>
+      </a></div>
     }
-    <section class="wrap page">
+    <div class="wrap page">
       @if (!searched()) {
-        <div class="rail kinds" role="group" aria-label="Popular searches">
-          @for (k of kinds; track k) {
-            <button type="button" (click)="look(k)"><img [src]="picture(k)" alt="" width="92" height="92">{{ k }}</button>
-          }
-        </div>
+        @if (categories().length) {
+          <section><h2>Browse by category</h2>
+            <div class="rail kinds">
+              @for (k of categories(); track k.name) {
+                <button type="button" (click)="look(k.name)"><img [src]="photo(k.photoId)" alt="" width="104" height="104" loading="lazy">{{ k.name }}</button>
+              }
+            </div>
+          </section>
+        }
         @if (offers().length) {
-          <div class="rail offers">
-            @for (o of offers(); track o.code) {
-              <button type="button" class="ticket-offer" (click)="copy(o)">
-                <strong>{{ o.percent }}% off</strong>
-                <span>Up to {{ o.maxDiscountPaise | rupees }}{{ o.firstOrderOnly ? ' on your first order' : '' }}</span>
-                <small>On food worth {{ o.minItemsPaise | rupees }} or more</small>
-                <b>{{ o.code }}</b>
-              </button>
-            }
-          </div>
+          <section><h2>Offers for you</h2>
+            <div class="rail offers">
+              @for (o of offers(); track o.code) {
+                <button type="button" class="coupon" (click)="copy(o)">
+                  <strong>{{ o.percent }}% off up to {{ o.maxDiscountPaise | rupees }}</strong>
+                  <small>{{ o.firstOrderOnly ? 'First order. ' : '' }}Minimum {{ o.minItemsPaise | rupees }}</small>
+                  <span>Use {{ o.code }}</span>
+                </button>
+              }
+            </div>
+          </section>
         }
         @if (dishes().length) {
-          <h2>Dishes to try</h2>
-          <div class="rail">
-            @for (d of dishes(); track d.id; let i = $index) {
-              <a class="dish-card" [routerLink]="['/restaurants', d.restaurantId]">
-                <span class="plate" [attr.data-tone]="i % 4"><img [src]="picture(d.name)" alt=""></span>
-                <strong>{{ d.name }}</strong><small>{{ d.restaurantName }}</small><span>{{ d.pricePaise | rupees }}</span>
-              </a>
+          <section><h2>Dishes to try</h2>
+            <div class="rail">
+              @for (d of dishes(); track d.id) {
+                <a class="dish-card" [routerLink]="['/restaurants', d.restaurantId]">
+                  <img [src]="photo(d.photoId)" alt="" width="200" height="150" loading="lazy">
+                  <strong>{{ d.name }}</strong><small>{{ d.restaurantName }}</small><span>{{ d.pricePaise | rupees }}</span>
+                </a>
+              }
+            </div>
+          </section>
+        }
+      }
+      <section>
+        <div class="heading">
+          <h2>{{ loaded() ? shown().length + (shown().length === 1 ? ' restaurant' : ' restaurants') : 'Restaurants' }}</h2>
+          @if (searched()) { <button (click)="look('')">Clear search</button> }
+        </div>
+        <div class="filters-bar">
+          <select name="sort" aria-label="Sort by" [(ngModel)]="sort">
+            <option value="suggested">Sort: suggested</option>
+            <option value="rating">Sort: rating</option>
+            <option value="fast">Sort: delivery time</option>
+            <option value="price">Sort: price, low to high</option>
+          </select>
+          <div class="chips" role="group" aria-label="Filters">
+            <button [class.on]="top()" [attr.aria-pressed]="top()" (click)="top.set(!top())">Rated 4.0+</button>
+            <button [class.on]="veg()" [attr.aria-pressed]="veg()" (click)="veg.set(!veg())">Pure veg</button>
+            <button [class.on]="quick()" [attr.aria-pressed]="quick()" (click)="quick.set(!quick())">Within 30 min</button>
+            <button [class.on]="loved()" [attr.aria-pressed]="loved()" (click)="loved.set(!loved())">Favourites</button>
+            @for (c of cuisines(); track c) {
+              <button [class.on]="cuisine() === c" [attr.aria-pressed]="cuisine() === c" (click)="cuisine.set(cuisine() === c ? '' : c)">{{ c }}</button>
             }
           </div>
-        }
-      }
-      <div class="heading">
-        <h2>{{ searched() ? 'Results for ' + searched() : 'Restaurants' }}</h2>
-        @if (searched()) { <button (click)="look('')">Clear search</button> }
-      </div>
-      <div class="filters-bar">
-        <label>Sort by
-          <select name="sort" [(ngModel)]="sort">
-            <option value="suggested">Suggested</option>
-            <option value="rating">Rating, high to low</option>
-            <option value="fast">Delivery time</option>
-            <option value="price">Price, low to high</option>
-          </select>
-        </label>
-        <div class="chips" role="group" aria-label="Filters">
-          <button [class.on]="top()" [attr.aria-pressed]="top()" (click)="top.set(!top())">Rated 4 and up</button>
-          <button [class.on]="veg()" [attr.aria-pressed]="veg()" (click)="veg.set(!veg())">Pure veg</button>
-          <button [class.on]="quick()" [attr.aria-pressed]="quick()" (click)="quick.set(!quick())">Within 30 min</button>
-          <button [class.on]="loved()" [attr.aria-pressed]="loved()" (click)="loved.set(!loved())">Favourites</button>
-          @for (c of cuisines(); track c) {
-            <button [class.on]="cuisine() === c" [attr.aria-pressed]="cuisine() === c" (click)="cuisine.set(cuisine() === c ? '' : c)">{{ c }}</button>
+        </div>
+        @if (error()) { <p class="error" role="alert">{{ error() }} <button (click)="search()">Try again</button></p> }
+        <div class="grid">
+          @if (!loaded()) {
+            @for (n of [1, 2, 3, 4]; track n) { <div class="place" aria-hidden="true"><span class="frame wait"></span><span class="line wait"></span></div> }
+          }
+          @for (r of shown(); track r.id) {
+            <article class="place" [class.closed]="!r.open">
+              <a [routerLink]="['/restaurants', r.id]">
+                <img class="frame" [src]="photo(r.photoId)" alt="" width="400" height="250" loading="lazy">
+                <span class="heading"><h3>{{ r.name }}</h3>
+                  @if (r.ratingCount) { <b class="stars" [class.low]="r.rating < 3.5">★ {{ r.rating }}</b> } @else { <small>New</small> }</span>
+                <p>{{ r.cuisine }}, {{ r.area }}</p>
+                <p>{{ r.open ? r.etaMinutes + ' min' : 'Closed' }} · From {{ r.fromPaise | rupees }}{{ r.pureVeg ? ' · Pure veg' : '' }}</p>
+              </a>
+              <button class="heart" [class.on]="hearts.ids().includes(r.id)" [attr.aria-pressed]="hearts.ids().includes(r.id)"
+                [attr.aria-label]="'Favourite ' + r.name" (click)="hearts.toggle(r.id)">{{ hearts.ids().includes(r.id) ? '♥' : '♡' }}</button>
+            </article>
           }
         </div>
-      </div>
-      @if (error()) { <p class="error" role="alert">{{ error() }} <button (click)="search()">Try again</button></p> }
-      <div class="grid">
-        @if (!loaded()) {
-          @for (n of [1, 2, 3, 4]; track n) { <div class="place" aria-hidden="true"><span class="plate wait"></span><span class="line wait"></span></div> }
+        @if (loaded() && !shown().length && !error()) {
+          <div class="nothing"><h3>Nothing matches</h3><p>Try fewer filters, or search for something else.</p>
+            <button class="primary" (click)="reset()">Show all restaurants</button></div>
         }
-        @for (r of shown(); track r.id; let i = $index) {
-          <article class="place" [class.closed]="!r.open">
-            <a [routerLink]="['/restaurants', r.id]">
-              <span class="plate" [attr.data-tone]="i % 4"><img [src]="picture(r.cuisine + ' ' + r.name)" alt="">
-                <span class="when">{{ r.open ? 'About ' + r.etaMinutes + ' min' : 'Closed' }}</span></span>
-              <span class="heading"><h3>{{ r.name }}</h3>
-                @if (r.ratingCount) { <b class="stars" [class.low]="r.rating < 3.5">{{ r.rating }} ★</b> } @else { <span class="tag">New</span> }</span>
-              <p>{{ r.cuisine }}, {{ r.area }}</p>
-              <p class="dim">{{ r.pureVeg ? 'Pure veg, dishes' : 'Dishes' }} from {{ r.fromPaise | rupees }}</p>
-            </a>
-            <button class="heart" [class.on]="hearts.ids().includes(r.id)" [attr.aria-pressed]="hearts.ids().includes(r.id)"
-              [attr.aria-label]="'Favourite ' + r.name" (click)="hearts.toggle(r.id)">♥</button>
-          </article>
-        }
-      </div>
-      @if (loaded() && !shown().length && !error()) {
-        <div class="empty big"><img src="food/dish.svg" alt="" width="130" height="130">
-          <h2>Nothing matches</h2><p>Try fewer filters, or search for a dish such as dosa.</p>
-          <button class="primary" (click)="reset()">Show all restaurants</button></div>
-      }
-    </section>
+      </section>
+    </div>
   `,
 })
 export class Browse {
@@ -121,12 +119,12 @@ export class Browse {
   private readonly session = inject(Session);
   private readonly toast = inject(Toast);
   protected readonly hearts = inject(Favourites);
-  protected readonly picture = picture;
+  protected readonly photo = photo;
   protected readonly status = STATUS_TEXT;
-  protected readonly kinds = ['Dosa', 'Idli', 'Biryani', 'Meals', 'Paneer', 'Naan', 'Chicken', 'Mutton', 'Coffee'];
 
   private readonly restaurants = signal<Restaurant[]>([]);
   protected readonly offers = signal<Offer[]>([]);
+  protected readonly categories = signal<Category[]>([]);
   protected readonly dishes = signal<Dish[]>([]);
   protected readonly active = signal<OrderSummary | null>(null);
   protected readonly text = signal('');
@@ -172,13 +170,15 @@ export class Browse {
     }, 5);
   }
 
-  /** Offers and dishes are a bonus. The page works without them. */
+  /** Offers, dishes and categories are a bonus. The page works without them. */
   private async extras() {
-    const [offers, dishes] = await Promise.allSettled([
+    const [offers, dishes, categories] = await Promise.allSettled([
       this.api.get<Offer[]>('/orders/offers'), this.api.get<Dish[]>('/restaurants/dishes'),
+      this.api.get<Category[]>('/restaurants/categories'),
     ]);
     if (offers.status === 'fulfilled') this.offers.set(offers.value);
     if (dishes.status === 'fulfilled') this.dishes.set(dishes.value);
+    if (categories.status === 'fulfilled') this.categories.set(categories.value);
   }
 
   protected copy(offer: Offer) {
@@ -188,6 +188,7 @@ export class Browse {
 
   protected look(text: string) {
     this.text.set(text);
+    window.scrollTo({ top: 0 });
     void this.search();
   }
 

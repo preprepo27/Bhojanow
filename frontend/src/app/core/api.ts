@@ -28,10 +28,11 @@ export class Api {
 export function problem(error: unknown): string {
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) return "Can't reach Bhojanow. Check your connection.";
-    if (error.status === 429) return 'Too many requests. Wait a few seconds and try again.';
     if (error.status === 400) return 'Some details are missing or not valid. Check the form.';
     const detail = (error.error as { detail?: string } | null)?.detail;
     if (detail) return detail;
+    if (error.status === 429) return 'Too many requests. Wait a few seconds and try again.';
+    if (error.status === 413) return 'Choose a photo smaller than 8 MB.';
   }
   return 'Something went wrong. Please try again.';
 }

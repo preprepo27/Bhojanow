@@ -11,8 +11,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Orders as the restaurant sees them. */
@@ -66,7 +64,7 @@ public class Kitchen implements MessageHandler {
         .param("comment", m.text("comment")).param("name", m.text("customerName")).update();
     jdbc.sql("UPDATE restaurants SET rating_sum = rating_sum + :stars, rating_count = rating_count + 1 WHERE id = :id")
         .param("stars", (int) m.number("stars")).param("id", m.uuid("restaurantId")).update();
-    evictAfterCommit(m.uuid("restaurantId"));
+    catalog.evictAfterCommit(m.uuid("restaurantId"));
   }
 
   public List<Ticket> tickets(UUID ownerId) {
@@ -95,7 +93,7 @@ public class Kitchen implements MessageHandler {
             FROM (SELECT item_id, CAST(sum(quantity) AS int) AS quantity FROM restaurant_order_lines
               WHERE order_id = :order GROUP BY item_id) l
             WHERE id = l.item_id""").param("order", orderId).update();
-    evictAfterCommit(jdbc.sql("SELECT restaurant_id FROM restaurant_orders WHERE order_id = :order")
+    catalog.evictAfterCommit(jdbc.sql("SELECT restaurant_id FROM restaurant_orders WHERE order_id = :order")
         .param("order", orderId).query(UUID.class).single());
   }
 
@@ -110,15 +108,5 @@ public class Kitchen implements MessageHandler {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "This order has already moved on. Refresh to see its status.");
     }
     outbox.add(event, orderId, Map.of());
-  }
-
-  /** Clearing the cache before the commit would let a reader store the old menu again. */
-  private void evictAfterCommit(UUID restaurantId) {
-    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-      @Override
-      public void afterCommit() {
-        catalog.evict(restaurantId);
-      }
-    });
   }
 }

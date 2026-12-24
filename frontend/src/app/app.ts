@@ -13,7 +13,7 @@ import { Toast } from './core/toast';
   template: `
     <header class="top">
       <div class="wrap bar">
-        <a class="brand" routerLink="/"><img src="leaf.svg" alt="" width="36" height="36">Bhojanow</a>
+        <a class="brand" routerLink="/"><img src="mark.svg" alt="" width="28" height="28">Bhojanow</a>
         <nav aria-label="Main">
           @switch (session.role()) {
             @case ('RESTAURANT') {
@@ -24,8 +24,8 @@ import { Toast } from './core/toast';
             @case ('ADMIN') { <a routerLink="/admin" routerLinkActive="on">Admin</a> }
             @default {
               <a routerLink="/" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: true }">Restaurants</a>
-              @if (session.user()) { <a routerLink="/orders" routerLinkActive="on">My orders</a> }
-              @if (cart.count()) { <a routerLink="/checkout" routerLinkActive="on" class="cart">Cart, {{ cart.count() }}</a> }
+              @if (session.user()) { <a routerLink="/orders" routerLinkActive="on">Orders</a> }
+              <a routerLink="/checkout" routerLinkActive="on">Cart @if (cart.count()) { <b class="dot">{{ cart.count() }}</b> }</a>
             }
           }
         </nav>
@@ -36,19 +36,23 @@ import { Toast } from './core/toast';
             </button>
             <button type="button" (click)="session.logout()" [title]="user.name">Log out</button>
           } @else {
-            <a routerLink="/login">Log in</a>
+            <a routerLink="/login" class="button">Log in</a>
           }
         </div>
+        @if (open() && session.user()) {
+          <div class="updates">
+            @for (n of notices(); track n.id) {
+              <p>{{ n.message }} <small>{{ n.createdAt | date: 'd MMM, h:mm a' }}</small></p>
+            } @empty { <p>No updates yet.</p> }
+          </div>
+        }
       </div>
-      @if (open() && session.user()) {
-        <div class="wrap"><div class="updates">
-          @for (n of notices(); track n.id) {
-            <p>{{ n.message }} <small>{{ n.createdAt | date: 'd MMM, h:mm a' }}</small></p>
-          } @empty { <p>No updates yet.</p> }
-        </div></div>
-      }
     </header>
     <main><router-outlet /></main>
+    <footer><div class="wrap">
+      <span>Bhojanow. A demonstration project: no real orders, payments or deliveries.</span>
+      <a routerLink="/credits">Photo credits</a>
+    </div></footer>
     <div class="toast" role="status" [class.shown]="toast.message()">{{ toast.message() }}</div>
   `,
 })

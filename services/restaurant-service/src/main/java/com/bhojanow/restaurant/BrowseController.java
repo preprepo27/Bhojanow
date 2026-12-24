@@ -50,6 +50,11 @@ public class BrowseController {
     return catalog.dishesToTry();
   }
 
+  @GetMapping("/api/restaurants/categories")
+  public List<Catalog.Category> categories() {
+    return catalog.categories();
+  }
+
   @GetMapping("/api/restaurants/favourites")
   @PreAuthorize("hasRole('CUSTOMER')")
   public List<UUID> favourites(@AuthenticationPrincipal Jwt user) {

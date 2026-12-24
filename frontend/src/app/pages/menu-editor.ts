@@ -3,7 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, problem } from '../core/api';
 import { Menu, MenuItem } from '../core/models';
-import { picture } from '../core/picture';
+import { photo } from '../core/photo';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
@@ -26,7 +26,9 @@ import { RupeesPipe } from '../core/rupees.pipe';
             <ul class="menu">
               @for (i of m.items; track i.id) {
                 <li [class.closed]="!i.available">
-                  <img [src]="picture(i.name)" alt="" width="64" height="64">
+                  <label class="photo-pick"><img [src]="photo(i.photoId)" alt="" width="88" height="66">
+                    <span>{{ i.photoId ? 'Change' : 'Add photo' }}</span>
+                    <input type="file" accept="image/jpeg,image/png" [attr.aria-label]="'Photo of ' + i.name" (change)="upload($event, '/menu/' + i.id)"></label>
                   <div><h2><span class="diet" [class.veg]="i.veg" role="img" [attr.aria-label]="i.veg ? 'Vegetarian' : 'Non-vegetarian'"></span>{{ i.name }}</h2><p>{{ i.category }}, {{ i.sold }} sold</p></div>
                   <strong>{{ i.pricePaise | rupees }}</strong>
                   <span class="actions">
@@ -41,7 +43,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
         </div>
         <div class="stack">
           @if (menu()) {
-            <form class="card" ngNativeValidate (ngSubmit)="saveItem()">
+            <form class="panel" ngNativeValidate (ngSubmit)="saveItem()">
               <h2>{{ editing() ? 'Edit dish' : 'Add a dish' }}</h2>
               <label>Name <input name="name" required maxlength="80" [(ngModel)]="name"></label>
               <label>Description <input name="description" maxlength="300" [(ngModel)]="description"></label>
@@ -52,12 +54,16 @@ import { RupeesPipe } from '../core/rupees.pipe';
               @if (editing()) { <button type="button" (click)="reset()">Cancel</button> }
             </form>
           }
-          <form class="card" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area(), prepMinutes: prep() })">
+          <form class="panel" ngNativeValidate (ngSubmit)="save('put', '', { name: place(), cuisine: cuisine(), area: area(), prepMinutes: prep() })">
             <h2>Restaurant details</h2>
             <label>Name <input name="place" required maxlength="80" [(ngModel)]="place"></label>
             <label>Cuisine <input name="cuisine" required maxlength="60" [(ngModel)]="cuisine"></label>
             <label>Area <input name="area" required maxlength="80" [(ngModel)]="area"></label>
             <label>Usual cooking time in minutes <input name="prep" type="number" required min="5" max="90" [(ngModel)]="prep"></label>
+            @if (menu(); as m) {
+              <label class="photo-pick wide"><img [src]="photo(m.restaurant.photoId)" alt="" width="320" height="180">
+                <span>Change cover photo</span><input type="file" accept="image/jpeg,image/png" aria-label="Cover photo" (change)="upload($event, '')"></label>
+            }
             <button [class.primary]="!menu()">Save details</button>
           </form>
         </div>
@@ -67,7 +73,7 @@ import { RupeesPipe } from '../core/rupees.pipe';
 })
 export class MenuEditor {
   private readonly api = inject(Api);
-  protected readonly picture = picture;
+  protected readonly photo = photo;
   protected readonly menu = signal<Menu | null>(null);
   protected readonly error = signal('');
   protected readonly deleting = signal('');
@@ -118,6 +124,20 @@ export class MenuEditor {
       pricePaise: Math.round((this.rupees() ?? 0) * 100), available: item?.available ?? true,
     };
     if (await this.save(item ? 'put' : 'post', item ? '/menu/' + item.id : '/menu', body)) this.reset();
+  }
+
+  protected async upload(event: Event, path: string) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // So choosing the same file again still counts as a change.
+    if (!file) return;
+    this.error.set('');
+    try {
+      await this.api.put('/restaurants/mine' + path + '/photo', file);
+      await this.load();
+    } catch (e) {
+      this.error.set(problem(e));
+    }
   }
 
   protected toggle(item: MenuItem) {
