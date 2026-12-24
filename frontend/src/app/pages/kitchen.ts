@@ -1,8 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Ticket } from '../core/models';
+import { picture } from '../core/picture';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
@@ -19,11 +21,20 @@ import { RupeesPipe } from '../core/rupees.pipe';
             <h2>{{ column.title }} <b>{{ column.tickets.length }}</b></h2>
             @for (t of column.tickets; track t.orderId) {
               <article class="ticket">
-                <h3>{{ t.items }}</h3>
+                @for (dish of t.items.split(', '); track $index) {
+                  <h3 class="dish"><img [src]="picture(dish)" alt="" width="42" height="42">{{ dish }}</h3>
+                }
+                @if (t.status === 'NEW') { <span class="tag" [class.bad]="minutes(t) >= 3">{{ minutes(t) ? 'Waiting ' + minutes(t) + ' min' : 'Just arrived' }}</span> }
                 <p>{{ t.totalPaise | rupees }}, {{ t.createdAt | date: 'h:mm a' }}</p>
                 @if (t.status === 'NEW') {
-                  <button class="primary" [disabled]="busy()" (click)="act(t, 'accept')">Accept</button>
-                  <button [disabled]="busy()" (click)="act(t, 'reject')">Reject</button>
+                  @if (rejecting() === t.orderId) {
+                    <p>Reject and refund the customer?</p>
+                    <button [disabled]="busy()" (click)="act(t, 'reject')">Yes, reject</button>
+                    <button (click)="rejecting.set('')">Go back</button>
+                  } @else {
+                    <button class="primary" [disabled]="busy()" (click)="act(t, 'accept')">Accept</button>
+                    <button [disabled]="busy()" (click)="rejecting.set(t.orderId)">Reject</button>
+                  }
                 } @else if (t.status === 'ACCEPTED') {
                   <button class="primary" [disabled]="busy()" (click)="act(t, 'ready')">Food is ready</button>
                 }
@@ -46,6 +57,8 @@ import { RupeesPipe } from '../core/rupees.pipe';
 export class Kitchen {
   private readonly api = inject(Api);
   private readonly tickets = signal<Ticket[]>([]);
+  protected readonly picture = picture;
+  protected readonly rejecting = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly board = computed(() => [
@@ -57,7 +70,19 @@ export class Kitchen {
     this.tickets().filter((t) => t.status === 'REJECTED' || t.status === 'CANCELLED').slice(0, 10));
 
   constructor() {
+    // Shows new orders in the browser tab, so the kitchen notices them from another window.
+    const title = inject(Title);
+    effect(() => {
+      const waiting = this.board()[0].tickets.length;
+      title.setTitle(waiting ? '(' + waiting + ') New orders, Bhojanow' : 'Bhojanow');
+    });
+    inject(DestroyRef).onDestroy(() => title.setTitle('Bhojanow'));
     poller()(() => this.load());
+  }
+
+  /** Refreshed with each poll, which is often enough for whole minutes. */
+  protected minutes(ticket: Ticket): number {
+    return Math.max(0, Math.floor((Date.now() - Date.parse(ticket.createdAt)) / 60_000));
   }
 
   private async load() {
@@ -70,6 +95,7 @@ export class Kitchen {
 
   protected async act(ticket: Ticket, action: 'accept' | 'reject' | 'ready') {
     this.busy.set(true);
+    this.rejecting.set('');
     this.error.set('');
     try {
       await this.api.post('/restaurants/mine/orders/' + ticket.orderId + '/' + action);

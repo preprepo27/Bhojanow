@@ -21,7 +21,10 @@ import { RupeesPipe } from '../core/rupees.pipe';
           </a></li>
         }
       </ul>
-      @if (loaded() && !orders().length && !error()) { <p class="empty">No orders yet. <a routerLink="/">Find something to eat</a></p> }
+      @if (loaded() && !orders().length && !error()) {
+        <div class="empty big"><img src="food/meals.svg" alt="" width="150" height="150"><h2>No orders yet</h2>
+          <a class="button primary" routerLink="/">Find something to eat</a></div>
+      }
     </section>
   `,
 })

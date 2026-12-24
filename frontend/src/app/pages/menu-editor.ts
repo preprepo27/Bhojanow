@@ -3,6 +3,7 @@ import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Api, problem } from '../core/api';
 import { Menu, MenuItem } from '../core/models';
+import { picture } from '../core/picture';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
@@ -25,12 +26,13 @@ import { RupeesPipe } from '../core/rupees.pipe';
             <ul class="menu">
               @for (i of m.items; track i.id) {
                 <li [class.closed]="!i.available">
+                  <img [src]="picture(i.name)" alt="" width="64" height="64">
                   <div><h2><span class="diet" [class.veg]="i.veg" role="img" [attr.aria-label]="i.veg ? 'Vegetarian' : 'Non-vegetarian'"></span>{{ i.name }}</h2><p>{{ i.description }}</p></div>
                   <strong>{{ i.pricePaise | rupees }}</strong>
                   <span class="actions">
                     <button (click)="toggle(i)">{{ i.available ? 'Mark sold out' : 'Back in stock' }}</button>
                     <button (click)="edit(i)">Edit</button>
-                    <button (click)="remove(i)">Delete</button>
+                    <button (click)="deleting() === i.id ? remove(i) : deleting.set(i.id)">{{ deleting() === i.id ? 'Tap again to delete' : 'Delete' }}</button>
                   </span>
                 </li>
               } @empty { <li>Your menu is empty. Add the first dish.</li> }
@@ -63,8 +65,10 @@ import { RupeesPipe } from '../core/rupees.pipe';
 })
 export class MenuEditor {
   private readonly api = inject(Api);
+  protected readonly picture = picture;
   protected readonly menu = signal<Menu | null>(null);
   protected readonly error = signal('');
+  protected readonly deleting = signal('');
   protected readonly editing = signal<MenuItem | null>(null);
   protected readonly name = signal('');
   protected readonly description = signal('');

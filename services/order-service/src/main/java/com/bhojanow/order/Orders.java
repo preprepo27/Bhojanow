@@ -10,8 +10,8 @@ import org.springframework.stereotype.Repository;
 /** Reads for the order screens. */
 @Repository
 public class Orders {
-  public record Summary(UUID id, UUID customerId, String restaurantName, OrderStatus status, String refundStatus,
-      long itemsPaise, long deliveryFeePaise, long totalPaise, String address, String partnerName,
+  public record Summary(UUID id, UUID customerId, UUID restaurantId, String restaurantName, OrderStatus status,
+      String refundStatus, long itemsPaise, long deliveryFeePaise, long totalPaise, String address, String partnerName,
       String cancelReason, boolean needsAttention, OffsetDateTime createdAt) {}
 
   public record Line(String name, long pricePaise, int quantity) {}
@@ -23,7 +23,7 @@ public class Orders {
   public record Count(OrderStatus status, long total) {}
 
   private static final String SELECT = """
-      SELECT id, customer_id, restaurant_name, status, refund_status, items_paise, delivery_fee_paise, total_paise,
+      SELECT id, customer_id, restaurant_id, restaurant_name, status, refund_status, items_paise, delivery_fee_paise, total_paise,
         address, partner_name, cancel_reason, needs_attention, created_at FROM orders\s""";
 
   private final JdbcClient jdbc;

@@ -13,7 +13,8 @@ import { HOME, Session } from '../core/session';
     <section class="split">
       <div class="hero-side">
         <h1>{{ joining() ? 'Join Bhojanow' : 'Welcome back' }}</h1>
-        <p>Order a meal, run a kitchen or deliver, all from one account type each.</p>
+        <p>Order a meal, run a kitchen or deliver, all in one app.</p>
+        <img src="food/meals.svg" alt="" width="380" height="380">
       </div>
       <form class="card" ngNativeValidate (ngSubmit)="submit()">
         @if (joining()) {
@@ -28,9 +29,10 @@ import { HOME, Session } from '../core/session';
         }
         <label>Email <input name="email" type="email" autocomplete="email" required [(ngModel)]="email"></label>
         <label>Password
-          <input name="password" type="password" required maxlength="72" [attr.minlength]="joining() ? 10 : null"
+          <input name="password" [type]="visible() ? 'text' : 'password'" required maxlength="72" [attr.minlength]="joining() ? 10 : null"
             [attr.autocomplete]="joining() ? 'new-password' : 'current-password'" [(ngModel)]="password">
         </label>
+        <label class="check"><input name="visible" type="checkbox" [(ngModel)]="visible"> Show password</label>
         @if (joining()) { <small>Use at least 10 characters.</small> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
         <button class="primary" [disabled]="busy()">{{ joining() ? 'Create account' : 'Log in' }}</button>
@@ -47,6 +49,7 @@ export class Login {
   private readonly cart = inject(Cart);
 
   protected readonly joining = signal(false);
+  protected readonly visible = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly name = signal('');

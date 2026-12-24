@@ -5,6 +5,7 @@ import { Api, poller } from './core/api';
 import { Cart } from './core/cart';
 import { Notice } from './core/models';
 import { Session } from './core/session';
+import { Toast } from './core/toast';
 
 @Component({
   selector: 'app-root',
@@ -48,12 +49,15 @@ import { Session } from './core/session';
       }
     </header>
     <main><router-outlet /></main>
+    <div class="toast" role="status" [class.shown]="toast.message()">{{ toast.message() }}</div>
   `,
 })
 export class App {
   protected readonly session = inject(Session);
   protected readonly cart = inject(Cart);
+  protected readonly toast = inject(Toast);
   private readonly api = inject(Api);
+  private newest: number | null = null;
 
   protected readonly open = signal(false);
   protected readonly notices = signal<Notice[]>([]);
@@ -63,15 +67,21 @@ export class App {
     poller()(async () => {
       if (!this.session.user()) {
         this.notices.set([]);
+        this.newest = null;
         this.open.set(false);
         return;
       }
       try {
-        this.notices.set(await this.api.get<Notice[]>('/notifications'));
+        const notices = await this.api.get<Notice[]>('/notifications');
+        this.notices.set(notices);
+        const latest = notices[0];
+        // The first load isn't news, so it stays quiet.
+        if (this.newest !== null && latest && latest.id > this.newest) this.toast.show(latest.message);
+        this.newest = latest?.id ?? 0;
       } catch {
         // The next round tries again.
       }
-    }, 8);
+    }, 4);
   }
 
   protected async toggle() {

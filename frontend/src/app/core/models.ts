@@ -9,7 +9,7 @@ export interface MenuItem { id: string; name: string; description: string; price
 export interface Menu { restaurant: Restaurant; items: MenuItem[] }
 
 export interface OrderSummary {
-  id: string; restaurantName: string; status: OrderStatus; refundStatus: 'NONE' | 'PENDING' | 'DONE';
+  id: string; restaurantId: string; restaurantName: string; status: OrderStatus; refundStatus: 'NONE' | 'PENDING' | 'DONE';
   itemsPaise: number; deliveryFeePaise: number; totalPaise: number; address: string;
   partnerName: string | null; cancelReason: string | null; needsAttention: boolean; createdAt: string;
 }
@@ -42,3 +42,5 @@ export const STATUS_TEXT: Record<OrderStatus, string> = {
   DELIVERED: 'Delivered',
   CANCELLED: 'Cancelled',
 };
+
+export const isActive = (status: OrderStatus) => status !== 'DELIVERED' && status !== 'CANCELLED';
