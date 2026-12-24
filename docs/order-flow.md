@@ -37,6 +37,13 @@ The order service also announces `order.status-changed`, which the notification 
 
 Every message carries `messageId`, `type`, `orderId`, `occurredAt`, `version` and `payload`.
 
+## Offers and ratings
+
+- The order service works out every bill. The checkout page asks for a quote and shows that answer, so the total shown is the total charged.
+- An offer can be used once per customer. The primary key on `offer_uses` settles two orders placed at the same moment. Cancelling an order gives the offer back.
+- Only the order service knows who received an order, so it accepts ratings and announces `order.rated`. The restaurant service keeps its own copy of the review and a running total. That's why a new rating appears a moment later.
+- Bestsellers count dishes when the kitchen marks the food ready.
+
 ## Failure cases
 
 | What goes wrong | What the system does |
@@ -49,6 +56,8 @@ Every message carries `messageId`, `type`, `orderId`, `occurredAt`, `version` an
 | Restaurant accepts after that cancellation | Acceptance is ignored and the restaurant sees "Cancelled" |
 | Two partners accept one delivery | A conditional update lets only the first one win |
 | No partner found in 15 minutes | Admin is alerted to assign one or cancel with a refund |
+| Customer double-taps Place order with an offer | One customer's orders take turns through a PostgreSQL advisory lock, so the second tap gets the first order back |
+| Two orders use one offer at the same moment | The second is refused and nothing is saved |
 | Same message arrives twice | `processed_messages` makes the second one do nothing |
 | Service crashes after saving | The outbox publishes the message after restart |
 | A message keeps failing | 3 retries with growing delays, then the dead-letter queue, where an admin can replay it |

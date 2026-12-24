@@ -16,12 +16,15 @@ import { RupeesPipe } from '../core/rupees.pipe';
         @for (o of orders(); track o.id) {
           <li><a [routerLink]="['/orders', o.id]">
             <span><strong>{{ o.restaurantName }}</strong><small>{{ o.createdAt | date: 'd MMM, h:mm a' }}</small></span>
-            <span class="tag" [class.good]="o.status === 'DELIVERED'" [class.bad]="o.status === 'CANCELLED'">{{ text[o.status] }}</span>
+            <span class="tag" [class.good]="o.status === 'DELIVERED'" [class.bad]="o.status === 'CANCELLED'">{{ o.stars ? 'You gave ' + o.stars + ' ★' : o.status === 'DELIVERED' ? 'Rate your food' : text[o.status] }}</span>
             <span>{{ o.totalPaise | rupees }}</span>
           </a></li>
         }
       </ul>
-      @if (loaded() && !orders().length && !error()) { <p class="empty">No orders yet. <a routerLink="/">Find something to eat</a></p> }
+      @if (loaded() && !orders().length && !error()) {
+        <div class="empty big"><img src="food/meals.svg" alt="" width="150" height="150"><h2>No orders yet</h2>
+          <a class="button primary" routerLink="/">Find something to eat</a></div>
+      }
     </section>
   `,
 })

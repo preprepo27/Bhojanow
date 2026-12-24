@@ -47,6 +47,8 @@ Check the whole order flow, including double taps and refunds:
 node --env-file=.env scripts/e2e.mjs
 ```
 
+If port 5432 is already taken by another PostgreSQL, set `POSTGRES_PORT=5433` in `.env`.
+
 ## Work on one part
 
 - **A service:** start the containers, stop the one you're changing (`docker compose -f infra/docker-compose.yml --env-file .env stop order-service`), then run it from your IDE. Services reach each other by container name, so add a port to the Compose file for any other service you need to call directly.
@@ -59,7 +61,7 @@ node --env-file=.env scripts/e2e.mjs
 
 ## Built so far, and next
 
-Built: the seven services, four dashboards, order saga, outbox, refunds, retries, dead-letter replay, menu cache and rate limits.
+Built: the seven services, four dashboards, order saga, outbox, refunds, retries, dead-letter replay, menu cache, rate limits, offers, ratings and reviews, favourites, filters and bestsellers.
 
 Next:
 

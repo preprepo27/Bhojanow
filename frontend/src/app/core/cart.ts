@@ -45,6 +45,16 @@ export class Cart {
     });
   }
 
+  /** Puts a past order back in the cart, skipping dishes that are gone or sold out. Returns how many were skipped. */
+  refill(restaurant: Restaurant, menu: MenuItem[], past: { name: string; quantity: number }[]): number {
+    const lines = past.flatMap(({ name, quantity }) => {
+      const item = menu.find((m) => m.name === name && m.available);
+      return item ? [{ item, quantity }] : [];
+    });
+    this.data.set(lines.length ? { restaurant, lines } : EMPTY);
+    return past.length - lines.length;
+  }
+
   clear() {
     this.data.set(EMPTY);
   }

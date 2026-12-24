@@ -14,7 +14,7 @@ public final class Routes {
           "restaurant.accepted", "restaurant.rejected", "restaurant.ready",
           "delivery.assigned", "delivery.unassigned", "delivery.picked-up", "delivery.delivered"),
       "payment.queue", List.of("payment.charge", "payment.refund"),
-      "restaurant.queue", List.of("restaurant.confirm", "restaurant.cancel"),
+      "restaurant.queue", List.of("restaurant.confirm", "restaurant.cancel", "order.rated"),
       "delivery.queue", List.of("delivery.assign", "delivery.ready", "delivery.cancel"),
       "notification.queue", List.of("order.status-changed", "delivery.unassigned"));
 
