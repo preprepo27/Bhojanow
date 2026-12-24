@@ -7,7 +7,7 @@ export interface SessionData { accessToken: string; user: User }
 export interface Restaurant {
   id: string; name: string; cuisine: string; area: string; open: boolean; approved: boolean;
   prepMinutes: number; etaMinutes: number; rating: number; ratingCount: number; fromPaise: number; pureVeg: boolean;
-  photoId: string | null;
+  photoId: string | null; lat: number | null; lng: number | null;
 }
 export interface MenuItem {
   id: string; name: string; description: string; category: string; pricePaise: number; veg: boolean;
@@ -24,7 +24,7 @@ export interface Offer {
 }
 export interface Bill {
   itemsPaise: number; discountPaise: number; deliveryFeePaise: number; totalPaise: number;
-  offerCode: string | null; offerProblem: string | null; etaMinutes: number;
+  offerCode: string | null; offerProblem: string | null; etaMinutes: number; distanceKm: number | null;
 }
 export interface Menu { restaurant: Restaurant; items: MenuItem[] }
 
@@ -40,7 +40,7 @@ export interface OrderDetail {
   history: { status: OrderStatus; at: string }[];
 }
 export interface NewOrder {
-  restaurantId: string; address: string; paymentMethod: string; offerCode: string | null;
+  restaurantId: string; address: string; place: { lat: number; lng: number }; paymentMethod: string; offerCode: string | null;
   items: { itemId: string; quantity: number }[];
 }
 
@@ -48,6 +48,11 @@ export interface Ticket { orderId: string; status: string; items: string; totalP
 export interface Delivery {
   orderId: string; restaurantName: string; address: string; feePaise: number; status: string;
   foodReady: boolean; createdAt: string;
+  pickupLat: number | null; pickupLng: number | null; dropLat: number | null; dropLng: number | null;
+}
+export interface Track {
+  status: string; pickupLat: number | null; pickupLng: number | null; dropLat: number | null; dropLng: number | null;
+  partnerLat: number | null; partnerLng: number | null; locatedAt: string | null;
 }
 export interface Earnings { todayPaise: number; totalPaise: number; deliveries: number }
 export interface Notice { id: number; orderId: string; message: string; seen: boolean; createdAt: string }

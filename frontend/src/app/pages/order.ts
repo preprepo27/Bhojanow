@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Api, poller, problem } from '../core/api';
 import { Cart } from '../core/cart';
-import { Menu, OrderDetail, OrderStatus, STATUS_TEXT } from '../core/models';
+import { MapView, Pin } from '../core/map';
+import { Menu, OrderDetail, OrderStatus, STATUS_TEXT, Track, isActive } from '../core/models';
+import { position, roadKm } from '../core/place';
 import { RupeesPipe } from '../core/rupees.pipe';
 import { Toast } from '../core/toast';
 
@@ -29,7 +31,7 @@ const SENTENCE: Record<OrderStatus, string> = {
 
 @Component({
   selector: 'app-order',
-  imports: [DatePipe, FormsModule, RupeesPipe],
+  imports: [DatePipe, FormsModule, MapView, RupeesPipe],
   template: `
     @if (detail(); as d) {
       <section class="wrap banner"><div>
@@ -55,6 +57,9 @@ const SENTENCE: Record<OrderStatus, string> = {
               <li [class.done]="s.at" [class.current]="s.status === d.order.status"><b>{{ s.label }}</b><small>{{ s.at | date: 'h:mm a' }}</small></li>
             }
           </ol>
+        }
+        @if (pins().length) {
+          <div class="follow"><app-map [pins]="pins()" /><p class="dim" role="status">{{ partnerNote() }}</p></div>
         }
         @if (d.order.status === 'DELIVERED') {
           @if (d.order.stars) { <p class="notice">You rated this order {{ d.order.stars }} ★. Thank you!</p> }
@@ -111,6 +116,29 @@ export class OrderPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(Toast);
   private readonly poll = poller();
+  private readonly track = signal<Track | null>(null);
+  protected readonly pins = computed((): Pin[] => {
+    const t = this.track();
+    const order = this.detail()?.order;
+    if (!t || !order || !isActive(order.status)) return [];
+    const [shop, home, rider] = [position({ lat: t.pickupLat, lng: t.pickupLng }), position({ lat: t.dropLat, lng: t.dropLng }),
+      position({ lat: t.partnerLat, lng: t.partnerLng })];
+    const pins: Pin[] = [];
+    if (shop) pins.push({ id: 'shop', kind: 'shop', name: order.restaurantName, ...shop });
+    if (home) pins.push({ id: 'home', kind: 'home', name: 'Your door', ...home });
+    if (rider) pins.push({ id: 'rider', kind: 'rider', name: order.partnerName ?? 'Partner', ...rider });
+    return pins;
+  });
+  protected readonly partnerNote = computed(() => {
+    const t = this.track();
+    const name = this.detail()?.order.partnerName ?? 'Your delivery partner';
+    const rider = t && position({ lat: t.partnerLat, lng: t.partnerLng });
+    const home = t && position({ lat: t.dropLat, lng: t.dropLng });
+    if (!t || !rider || !home || !t.locatedAt) return name + ' is not sharing a live location yet.';
+    const minutes = Math.floor((Date.now() - Date.parse(t.locatedAt)) / 60_000);
+    if (minutes >= 1) return name + ' was last seen ' + (minutes === 1 ? 'a minute' : minutes + ' minutes') + ' ago.';
+    return name + ' is about ' + roadKm(rider, home).toFixed(1) + ' km from your door.';
+  });
   protected readonly sentence = SENTENCE;
   protected readonly sure = signal(false);
   protected readonly busy = signal(false);
@@ -132,7 +160,12 @@ export class OrderPage implements OnInit {
 
   private async load() {
     try {
-      this.detail.set(await this.api.get<OrderDetail>('/orders/' + this.id()));
+      const detail = await this.api.get<OrderDetail>('/orders/' + this.id());
+      this.detail.set(detail);
+      if (detail.order.partnerName && isActive(detail.order.status)) {
+        // The map is a bonus: without an answer, the page keeps the last one.
+        await this.api.get<Track>('/deliveries/' + this.id() + '/track').then((t) => this.track.set(t), () => undefined);
+      }
     } catch (e) {
       if (!this.detail()) this.error.set(problem(e));
     }

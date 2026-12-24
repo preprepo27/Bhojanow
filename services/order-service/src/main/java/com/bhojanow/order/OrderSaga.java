@@ -27,7 +27,12 @@ public class OrderSaga implements MessageHandler {
   private static final Logger log = LoggerFactory.getLogger(OrderSaga.class);
 
   record Row(UUID id, UUID customerId, UUID restaurantId, String restaurantName, OrderStatus status,
-      long itemsPaise, long deliveryFeePaise, String address) {}
+      long itemsPaise, long deliveryFeePaise, String address, Double pickupLat, Double pickupLng, Double dropLat,
+      Double dropLng) {}
+
+  /** Positions are null for orders from before maps were added. */
+  record Trip(UUID customerId, String restaurantName, String address, long feePaise, Double pickupLat, Double pickupLng,
+      Double dropLat, Double dropLng) {}
 
   record Dish(UUID itemId, int quantity) {}
 
@@ -69,8 +74,8 @@ public class OrderSaga implements MessageHandler {
           jdbc.sql("UPDATE orders SET refund_status = 'DONE' WHERE id = :id").param("id", order.id()).update();
       case "restaurant.accepted" -> {
         if (move(order, ACCEPTED)) {
-          outbox.add("delivery.assign", order.id(), Map.of("restaurantName", order.restaurantName(),
-              "address", order.address(), "feePaise", order.deliveryFeePaise()));
+          outbox.add("delivery.assign", order.id(), new Trip(order.customerId(), order.restaurantName(), order.address(),
+              order.deliveryFeePaise(), order.pickupLat(), order.pickupLng(), order.dropLat(), order.dropLng()));
         }
       }
       case "restaurant.rejected" -> {
@@ -181,7 +186,8 @@ public class OrderSaga implements MessageHandler {
 
   private Row lock(UUID id) {
     return jdbc.sql("""
-            SELECT id, customer_id, restaurant_id, restaurant_name, status, items_paise, delivery_fee_paise, address
+            SELECT id, customer_id, restaurant_id, restaurant_name, status, items_paise, delivery_fee_paise, address,
+              pickup_lat, pickup_lng, drop_lat, drop_lng
             FROM orders WHERE id = :id FOR UPDATE""")
         .param("id", id).query(Row.class).optional().orElse(null);
   }

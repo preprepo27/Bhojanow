@@ -7,6 +7,7 @@ import { Cart } from '../core/cart';
 import { Favourites } from '../core/favourites';
 import { Menu, MenuItem, Review } from '../core/models';
 import { photo } from '../core/photo';
+import { Places } from '../core/place';
 import { RupeesPipe } from '../core/rupees.pipe';
 
 @Component({
@@ -23,10 +24,12 @@ import { RupeesPipe } from '../core/rupees.pipe';
             @if (m.restaurant.ratingCount) {
               <button (click)="reviewsOpen.set(!reviewsOpen())" [attr.aria-expanded]="reviewsOpen()"><b class="stars">★ {{ m.restaurant.rating }}</b> {{ m.restaurant.ratingCount }} {{ m.restaurant.ratingCount === 1 ? 'review' : 'reviews' }}</button>
             } @else { <span>No reviews yet</span> }
-            <span>{{ m.restaurant.open ? m.restaurant.etaMinutes + ' min delivery' : 'Closed right now' }}</span>
+            <span>{{ m.restaurant.open ? places.minutes(m.restaurant) + ' min delivery' : 'Closed right now' }}</span>
             <button [attr.aria-pressed]="hearts.ids().includes(m.restaurant.id)" (click)="hearts.toggle(m.restaurant.id)">
               {{ hearts.ids().includes(m.restaurant.id) ? '♥ Saved' : '♡ Save' }}</button>
+            @if (places.km(m.restaurant); as km) { <span>{{ km.toFixed(1) }} km away</span> }
           </div>
+          @if (places.tooFar(m.restaurant)) { <p class="error" role="status">This restaurant is too far to deliver to your location. <a routerLink="/location">Change location</a></p> }
         </div>
         <img [src]="photo(m.restaurant.photoId)" alt="" width="440" height="240">
       </section>
@@ -113,6 +116,7 @@ export class RestaurantPage implements OnInit {
   private readonly api = inject(Api);
   protected readonly cart = inject(Cart);
   protected readonly hearts = inject(Favourites);
+  protected readonly places = inject(Places);
   protected readonly reviews = signal<Review[]>([]);
   protected readonly reviewsOpen = signal(false);
   protected readonly photo = photo;

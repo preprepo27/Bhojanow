@@ -1,6 +1,8 @@
 package com.bhojanow.order;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -8,6 +10,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -29,11 +32,15 @@ public class OrderController {
   public record Item(@NotNull UUID itemId, @Min(1) @Max(20) int quantity) {}
 
   // TEST_DECLINE lets a demo show a failed payment.
-  public record NewOrder(@NotNull UUID restaurantId, @NotBlank @Size(max = 300) String address,
+  public record NewOrder(@NotNull UUID restaurantId, @NotBlank @Size(max = 300) String address, @NotNull @Valid Place place,
       @NotBlank @Pattern(regexp = "UPI|CARD|TEST_DECLINE") String paymentMethod,
       @Size(max = 20) String offerCode, @NotEmpty @Size(max = 30) List<@Valid @NotNull Item> items) {}
 
-  public record Quote(@NotNull UUID restaurantId, @Size(max = 20) String offerCode,
+  public record Place(@NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal lat,
+      @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal lng) {}
+
+  /** The place may be missing until the customer has chosen one. */
+  public record Quote(@NotNull UUID restaurantId, @Valid Place place, @Size(max = 20) String offerCode,
       @NotEmpty @Size(max = 30) List<@Valid @NotNull Item> items) {}
 
   public record Rating(@Min(1) @Max(5) int stars, @NotNull @Size(max = 500) String comment) {}
@@ -64,7 +71,7 @@ public class OrderController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key must be 1 to 64 characters.");
     }
     var id = placement.place(id(user), key,
-        new OrderPlacement.Request(body.restaurantId(), body.address(), body.paymentMethod(), body.offerCode(),
+        new OrderPlacement.Request(body.restaurantId(), body.address(), point(body.place()), body.paymentMethod(), body.offerCode(),
             picks(body.items())));
     return orders.detail(id).orElseThrow();
   }
@@ -72,7 +79,7 @@ public class OrderController {
   @PostMapping("/quote")
   @PreAuthorize("hasRole('CUSTOMER')")
   public OrderPlacement.Bill quote(@AuthenticationPrincipal Jwt user, @Valid @RequestBody Quote body) {
-    return placement.quote(id(user), body.restaurantId(), picks(body.items()), body.offerCode());
+    return placement.quote(id(user), body.restaurantId(), point(body.place()), picks(body.items()), body.offerCode());
   }
 
   @PostMapping("/{id}/rating")
@@ -136,6 +143,10 @@ public class OrderController {
   @PreAuthorize("hasRole('ADMIN')")
   public void cancelAny(@PathVariable UUID id) {
     saga.cancelByAdmin(id);
+  }
+
+  private static Distance.Point point(Place place) {
+    return place == null ? null : new Distance.Point(place.lat().doubleValue(), place.lng().doubleValue());
   }
 
   private static List<OrderPlacement.Pick> picks(List<Item> items) {

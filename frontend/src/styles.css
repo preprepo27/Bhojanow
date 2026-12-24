@@ -43,6 +43,15 @@ footer { border-top: 1px solid var(--line); color: var(--dim); font-size: 14px; 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 80px); opacity: 0; background: #1b1b1a; color: #fff; border: 1px solid #3a3a38; padding: 12px 18px; border-radius: 10px; width: max-content; max-width: calc(100vw - 32px); transition: .25s; pointer-events: none; z-index: 9; }
 .toast.shown { transform: translate(-50%, 0); opacity: 1; }
 
+/* Maps. Leaflet stacks its layers up to 1000, so the map is kept in its own stack below the header. */
+.map { display: block; height: 340px; border: 1px solid var(--line); border-radius: 12px; isolation: isolate; z-index: 0; font: inherit; } .panel .map { height: 240px; width: 100%; } .grid + .map, .map + .grid { margin-top: 8px; } .follow { display: grid; gap: 10px; }
+.pin span { position: absolute; bottom: 8px; left: 0; transform: translateX(-50%); padding: 4px 10px; border-radius: 8px; background: #fff; color: #1b1b1a; border: 1px solid #1b1b1a; font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .22); }
+.pin span::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 9px; height: 9px; background: inherit; border: solid #1b1b1a; border-width: 0 1px 1px 0; transform: translateX(-50%) rotate(45deg); }
+.pin.dot span { bottom: -11px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 3px solid #fff; background: #c4281c; font-size: 0; }
+.pin.dot span::after { content: attr(data-name); display: none; bottom: 24px; width: auto; height: auto; transform: translateX(-50%); padding: 4px 10px; border: 1px solid #1b1b1a; border-radius: 8px; background: #fff; color: #1b1b1a; font-size: 13px; pointer-events: none; } .pin.dot:is(:hover, :focus) span::after { display: block; }
+.pin.home span { background: #1b1b1a; color: #fff; } .pin.rider span { background: #0f5c3c; color: #fff; border-color: #0f5c3c; } .pin.rider span::after { border-color: #0f5c3c; } .pin:hover, .pin:focus-visible { z-index: 2000 !important; }
+.where { display: grid; line-height: 1.25; font-weight: 600; font-size: 15px; color: inherit; text-decoration: none; padding-left: 20px; border-left: 1px solid var(--line); max-width: 200px; } .where small { font-weight: 400; font-size: 13px; } .where:hover { text-decoration: underline; text-underline-offset: 3px; }
+
 /* Finding food */
 .intro { display: grid; gap: 18px; padding-block: 40px 8px; } .intro form { display: flex; gap: 8px; max-width: 640px; } .intro input { flex: 1; min-height: 50px; }
 .live { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 16px; padding: 14px 18px; border: 1px solid var(--btn); border-radius: 12px; color: inherit; text-decoration: none; background: var(--good-bg); } .live small { display: block; } .live b { color: var(--good); font-weight: 600; }
@@ -102,9 +111,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; } .tabs {
 .wait { background: var(--soft); animation: wait 1s ease-in-out infinite alternate; } .line { height: 20px; width: 60%; border-radius: 6px; display: block; } @keyframes wait { to { opacity: .5; } }
 @media (max-width: 860px) { .columns, .board, .order-page { grid-template-columns: minmax(0, 1fr); gap: 28px; } .side { display: none; } .cartbar { display: flex; } .banner > img { width: 38%; height: auto; aspect-ratio: 4 / 3; } }
 @media (max-width: 620px) {
-  .bar { flex-wrap: wrap; padding-block: 10px 6px; } .brand { flex: 1; } .bar nav { order: 3; flex: 1 0 100%; } .bar nav a:first-child { margin-left: -12px; } .top { position: static; } .updates { top: 56px; }
+  .bar { flex-wrap: wrap; padding-block: 10px 6px; } .brand { flex: 1; } .where { order: 2; flex: 1 0 100%; max-width: none; display: block; border: 0; padding: 4px 0; } .bar nav { order: 3; flex: 1 0 100%; } .bar nav a:first-child { margin-left: -12px; } .top { position: static; } .updates { top: 56px; }
   .intro { padding-top: 24px; } .banner { flex-direction: column-reverse; align-items: stretch; gap: 18px; } .banner > img { width: 100%; aspect-ratio: 16 / 9; } .kinds img { width: 84px; height: 84px; }
   .filters-bar select { width: 100%; } .filters-bar .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; margin-inline: -20px; padding-inline: 20px; } .chips button { flex: none; max-width: 100%; }
+  .areas { flex-wrap: nowrap; overflow-x: auto; margin-inline: -20px; padding: 2px 20px 6px; }
   .dishes li { gap: 14px; } .buy, .buy img { width: 124px; } .buy img { height: 104px; } .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rows li > a, .rows li:not(:has(> a)) { grid-template-columns: minmax(0, 1fr) auto; } .rows li > :last-child:not(a, :first-child), .rows a > :last-child { grid-column: 1 / -1; justify-self: start; }
   .track { grid-template-columns: minmax(0, 1fr); } .track li { padding: 0 0 20px 30px; } .track small { display: inline; margin-left: 8px; } .track li::after { left: 6px; right: auto; top: 18px; bottom: -4px; width: 2px; height: auto; }

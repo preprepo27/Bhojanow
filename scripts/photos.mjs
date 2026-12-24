@@ -34,6 +34,56 @@ const photos = {
     'Onion uttapam': ['Mini_Uttappam.jpg', 'Ramesh NG, CC BY-SA 2.0'],
     'Masala tea': ['Chai_In_Sakora.jpg', 'Dadhichbittu007, CC BY-SA 4.0'],
   },
+  'ponni@demo.local': {
+    'Ven pongal': ['Ven_pongal_with_sambar_and_chutney.jpg', 'Shafana jasmine, CC BY-SA 4.0'],
+    'Poori masala': ['Fluffy_Poori_(cropped).JPG', 'Vidyascooking, CC BY-SA 4.0'],
+    'Appam, two': ['Appam_-_அப்பம்.jpg', 'VinPrasad, CC BY-SA 4.0'],
+    'Idiyappam with egg curry': ['Idiyappam_with_Egg_Masala_Curry.jpg', 'Viewfinder18, CC BY-SA 4.0'],
+    'Filter coffee': ['Filter_kaapi.JPG', 'Vallari.a, CC BY-SA 4.0'],
+  },
+  'neelankadal@demo.local': {
+    'Fish curry with rice': ['Ilish_fish_curry_in_Bangladesh_.jpg', 'Ferdous, CC BY-SA 4.0 (a similar dish)'],
+    'Prawn masala': ['Shrimp_curry_on_plate.jpg', 'Jon Sullivan, public domain (a similar dish)'],
+    'Seafood fried rice': ['Koh_Mak,_Thailand,_Fried_rice_with_seafood,_Thai_fried_rice.jpg', 'Vyacheslav Argenberg, CC BY 4.0'],
+    'Malabar parotta': ['Malabar_Porotta_(cropped).jpg', 'Praveen (Pj24), CC BY-SA 4.0'],
+  },
+  'adda@demo.local': {
+    'Chicken dum biryani': ['Hyderabadi_Chicken_Biryani.jpg', 'Garrett Ziegler, CC BY 2.0'],
+    'Mutton dum biryani': ['"Hyderabadi_Dum_Biryani".jpg', 'Mahi Tatavarty, CC BY-SA 4.0'],
+    'Chicken 65': ['Chicken_65.jpg', 'Charles Haynes, CC BY-SA 2.0'],
+    'Sweet lassi': ['Salt_lassi.jpg', 'Raksanand, CC BY-SA 4.0 (a similar drink)'],
+  },
+  'virundhu@demo.local': {
+    'Chettinad chicken fry': ['Chettinad_Chicken_Fry-Home-AndhraPradesh-005.jpg', 'M N Swarna, CC BY-SA 4.0'],
+    'Chicken kothu parotta': ['Chicken_Kottu.jpg', 'Dan arndt, CC BY-SA 4.0'],
+    'Parotta with salna': ['Malabar_Porotta_(cropped).jpg', 'Praveen (Pj24), CC BY-SA 4.0'],
+    'Virundhu meals': ['Vegetarian_Curry.jpeg', 'GracinhaMarco Abundo, CC BY 2.0'],
+  },
+  'rolls@demo.local': {
+    'Vegetable kathi roll': ['Kolkata_Rolls.jpg', 'Satyajit Dhawale, CC BY-SA 4.0'],
+    'Paneer tikka': ['Paneer_tikka.jpg', 'Meghana Mohanty, CC BY-SA 4.0'],
+    'Samosa, two': ['Samosachutney.jpg', 'kspoddar, CC BY-SA 2.0'],
+    'Masala tea': ['Chai_In_Sakora.jpg', 'Dadhichbittu007, CC BY-SA 4.0'],
+  },
+  'wok@demo.local': {
+    'Veg hakka noodles': ['Vegetable_Hakka_Noodles.jpg', 'Sannidhishetty, CC BY-SA 4.0'],
+    'Chicken Manchurian': ['Chicken_Manchurian_(Hyderabad_Style)_(11960049916).jpg', 'Abhinaba Basu, CC BY 2.0'],
+    'Chilli chicken': ['Chicken_Chilli.JPG', 'Vikramdewangan22889, CC BY-SA 4.0'],
+  },
+  'tawa@demo.local': {
+    'Chole bhature': ['Chole_Bhature_from_Nagpur.JPG', 'Dheerajk88, CC BY-SA 4.0'],
+    'Rajma masala': ['Rajma_Masala_(32081557778).jpg', 'Gaurav Nemade, CC BY-SA 2.0'],
+    'Paneer butter masala': ['Paneer_Makhani_Veggie.jpeg', 'Charvi Kakwani, CC BY-SA 4.0'],
+    'Aloo paratha': ['Triangle_paratha_(cropped).JPG', 'Nithyasrm, CC BY-SA 4.0 (a similar dish)'],
+    'Butter naan': ['Annapurna_Naan.jpg', 'snowpea&bokchoi, CC BY 2.0'],
+  },
+  'sweet@demo.local': {
+    'Gulab jamun, two': ['Gulab-jamun-wallpaper-1.jpg', 'Sapra5379, CC BY-SA 4.0'],
+    'Mysore pak': ['Mysore_pak.jpg', 'Charles Haynes, CC BY-SA 2.0'],
+    'Rice payasam': ['Kheer.jpg', 'stu spivack, CC BY-SA 2.0'],
+    'Falooda': ['Faluda.JPG', 'Randhirreddy, CC BY-SA 3.0'],
+    'Matka kulfi': ['Matka_kulfi.jpg', 'Commoner247, CC BY-SA 4.0'],
+  },
 };
 
 const password = process.env.DEMO_PASSWORD;

@@ -19,7 +19,7 @@ const buyer = customer.accessToken;
 
 // Restaurant setup
 const { restaurant } = await ok('PUT', '/api/restaurants/mine',
-  { token: owner, body: { name: `Test kitchen ${run}`, cuisine: 'Test', area: 'Test', prepMinutes: 10 } });
+  { token: owner, body: { name: `Test kitchen ${run}`, cuisine: 'Test', area: 'Test', prepMinutes: 10, lat: 12.9004, lng: 80.2281 } });
 const { items: [dosa] } = await ok('POST', '/api/restaurants/mine/menu',
   { token: owner, body: { name: 'Dosa', description: '', category: 'Tiffin', pricePaise: 10_000, veg: true, available: true } });
 await ok('POST', '/api/restaurants/mine/open', { token: owner, body: { open: true } });
@@ -32,9 +32,10 @@ const offer = `T${run.toUpperCase()}`;
 await ok('POST', '/api/orders/admin/offers', { token: admin,
   body: { code: offer, percent: 50, maxDiscountPaise: 8_000, minItemsPaise: 15_000, firstOrderOnly: false, active: true } });
 
-const order = (key, method = 'UPI', quantity = 2, offerCode = null) => call('POST', '/api/orders', {
+const near = { lat: 12.9146, lng: 80.2302 };
+const order = (key, method = 'UPI', quantity = 2, offerCode = null, place = near) => call('POST', '/api/orders', {
   token: buyer, headers: { 'Idempotency-Key': key },
-  body: { restaurantId: restaurant.id, address: '1 Test Street', paymentMethod: method, offerCode, items: [{ itemId: dosa.id, quantity }] },
+  body: { restaurantId: restaurant.id, address: '1 Test Street', place, paymentMethod: method, offerCode, items: [{ itemId: dosa.id, quantity }] },
 });
 const view = (id) => ok('GET', `/api/orders/${id}`, { token: buyer });
 const reaches = (id, status) => until(`order to be ${status}`, async () => (await view(id)).order.status === status);
@@ -70,10 +71,25 @@ const winner = race[0].status === 200 ? partner : rival;
 step('two partners tap accept and only one gets the delivery');
 
 assert.equal((await deliver(id, 'pick-up', winner)).status, 409);
+
+// Live location
+const loser = winner === partner ? rival : partner;
+const here = { lat: 12.905, lng: 80.229 };
+const locate = (token, body = here) => call('POST', `/api/deliveries/${id}/location`, { token, body });
+const track = (token) => call('GET', `/api/deliveries/${id}/track`, { token });
+assert.equal((await locate(loser)).status, 409);
+assert.equal((await locate(winner, { lat: 200, lng: 0 })).status, 400);
+assert.equal((await locate(winner)).status, 200);
+const seen = await track(buyer);
+assert.deepEqual([seen.data.partnerLat, seen.data.partnerLng, seen.data.dropLat], [here.lat, here.lng, near.lat]);
+assert.equal((await track(stranger.accessToken)).status, 404);
+assert.equal((await track(loser)).status, 403);
+step('only the customer sees the partner on the map, and only that partner can move the pin');
 await kitchen(id, 'ready');
 await until('pick-up', async () => (await deliver(id, 'pick-up', winner)).status < 300);
 assert.equal((await deliver(id, 'deliver', winner)).status, 200);
 await reaches(id, 'DELIVERED');
+assert.equal((await track(buyer)).data.partnerLat, null);
 const done = await view(id);
 assert.deepEqual(done.history.map((h) => h.status), ['CREATED', 'PAID', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED']);
 assert.equal((await ok('GET', '/api/deliveries/earnings', { token: winner })).totalPaise, 3_000);
@@ -104,8 +120,8 @@ assert.deepEqual(await ok('GET', '/api/restaurants/favourites', { token: buyer }
 step('favourites can be added and removed');
 
 // Offers
-const quote = (quantity, offerCode) => ok('POST', '/api/orders/quote',
-  { token: buyer, body: { restaurantId: restaurant.id, offerCode, items: [{ itemId: dosa.id, quantity }] } });
+const quote = (quantity, offerCode, place = near) => ok('POST', '/api/orders/quote',
+  { token: buyer, body: { restaurantId: restaurant.id, place, offerCode, items: [{ itemId: dosa.id, quantity }] } });
 assert.equal((await quote(1, offer)).discountPaise, 0);
 assert.match((await quote(1, offer)).offerProblem, /50 more/);
 assert.deepEqual([(await quote(2, offer.toLowerCase())).discountPaise, (await quote(2, offer)).totalPaise], [8_000, 15_000]);
@@ -129,6 +145,17 @@ await ok('POST', '/api/orders/admin/offers', { token: admin,
   body: { code: offer, percent: 50, maxDiscountPaise: 8_000, minItemsPaise: 15_000, firstOrderOnly: false, active: false } });
 assert.equal((await quote(2, offer)).discountPaise, 0);
 step('an offer works once per customer, even at the same moment, and a cancelled order gives it back');
+
+// Distance
+const far = { lat: 13.085, lng: 80.2101 };
+const tooFar = await order(randomUUID(), 'UPI', 2, null, far);
+assert.equal(tooFar.status, 409);
+assert.match(tooFar.data.detail, /delivers up to 10 km/);
+assert.equal((await order(randomUUID(), 'UPI', 2, null, null)).status, 400);
+const [short, long] = [await quote(2, null), await quote(2, null, { lat: 12.93, lng: 80.232 })];
+assert.deepEqual([short.deliveryFeePaise, long.deliveryFeePaise], [3_000, 4_600]);
+assert.ok(long.etaMinutes > short.etaMinutes);
+step('distance sets the fee and the time, and addresses out of range are refused');
 
 // Declined payment
 const declined = (await order(randomUUID(), 'TEST_DECLINE')).data.order.id;

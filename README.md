@@ -48,6 +48,14 @@ Check the whole order flow, including double taps and refunds:
 node --env-file=.env scripts/e2e.mjs
 ```
 
+## See the live map
+
+1. In one browser window, log in as `customer@demo.local`, set the location to Sholinganallur and order from a restaurant nearby.
+2. In a private window, log in as that restaurant and accept the order. In another browser, log in as `partner@demo.local` and take the delivery.
+3. As the partner, choose **Demo: simulate the ride**. The customer's order page shows the pin moving. **Share my live location** does the same with a real phone; browsers allow it only on `localhost` or an `https` address.
+
+Restaurants deliver up to 10 km. The demo restaurants and their positions are invented. Map pictures come from OpenStreetMap's shared servers, which are fine for a demo; a busy site needs a paid tile provider or its own.
+
 If port 5432 is already taken by another PostgreSQL, set `POSTGRES_PORT=5433` in `.env`.
 
 ## Work on one part
@@ -62,16 +70,15 @@ If port 5432 is already taken by another PostgreSQL, set `POSTGRES_PORT=5433` in
 
 ## Built so far, and next
 
-Built: the seven services, four dashboards, order saga, outbox, refunds, retries, dead-letter replay, menu cache, rate limits, offers, ratings and reviews, favourites, filters and bestsellers.
+Built: the seven services, four dashboards, order saga, outbox, refunds, retries, dead-letter replay, menu cache, rate limits, offers, ratings and reviews, favourites, filters, bestsellers, distance-based fees and times, and live tracking on a map.
 
 Next:
 
-1. A live map of the delivery partner
-2. Email notifications
-3. Integration tests with Testcontainers
-4. Metrics, tracing and load tests
-5. Google Cloud deployment
-6. Upgrade to Spring Boot 4. Version 3.5 was chosen because most companies still run 3.x, but its free support ended in June 2026
+1. Email notifications
+2. Integration tests with Testcontainers
+3. Metrics, tracing and load tests
+4. Google Cloud deployment
+5. Upgrade to Spring Boot 4. Version 3.5 was chosen because most companies still run 3.x, but its free support ended in June 2026
 
 ## Team rules
 

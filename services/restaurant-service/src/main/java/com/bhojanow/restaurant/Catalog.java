@@ -20,7 +20,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class Catalog {
   public record Restaurant(UUID id, String name, String cuisine, String area, boolean open, boolean approved,
       int prepMinutes, int etaMinutes, double rating, int ratingCount, long fromPaise, boolean pureVeg,
-      UUID photoId) {}
+      UUID photoId, Double lat, Double lng) {}
 
   public record MenuItem(UUID id, String name, String description, String category, long pricePaise, boolean veg,
       boolean available, int sold, UUID photoId) {}
@@ -44,7 +44,7 @@ public class Catalog {
         coalesce((SELECT min(price_paise) FROM menu_items m WHERE m.restaurant_id = r.id AND m.available), 0) AS from_paise,
         (SELECT count(*) > 0 AND bool_and(veg) FROM menu_items m WHERE m.restaurant_id = r.id) AS pure_veg,
         coalesce(photo_id, (SELECT photo_id FROM menu_items m WHERE m.restaurant_id = r.id AND m.photo_id IS NOT NULL
-          ORDER BY sold DESC, price_paise DESC LIMIT 1)) AS photo_id
+          ORDER BY sold DESC, price_paise DESC LIMIT 1)) AS photo_id, lat, lng
       FROM restaurants r\s""";
   private static final Duration TTL = Duration.ofSeconds(60);
 
@@ -145,6 +145,6 @@ public class Catalog {
   }
 
   private static String key(UUID id) {
-    return "menu:v3:" + id;
+    return "menu:v4:" + id;
   }
 }
